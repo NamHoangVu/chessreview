@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
  * It exists only because browsers cannot set a User-Agent header. Nothing is stored.
  * The upstream URL is built here from a validated username, so this is not an open proxy.
  */
-const UA = "Sjakkanalyse/0.1 (open-source post-game analysis; uses the public Published-Data API)";
+const UA = "ChessAnalysis/0.1 (open-source post-game analysis; uses the public Published-Data API)";
 const USERNAME_RE = /^[A-Za-z0-9_-]{2,40}$/;
 const MAX_GAMES = 20;
 

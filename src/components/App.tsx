@@ -128,13 +128,13 @@ export default function App() {
             </p>
             <ReviewBoard game={game} ply={ply} flipped={flipped} bestUci={bestUci} />
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <button className="rounded bg-zinc-800 px-3 py-1" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label="Forrige">
+              <button className="rounded bg-zinc-800 px-3 py-1" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label={t.previous}>
                 ←
               </button>
               <button
                 className="rounded bg-zinc-800 px-3 py-1"
                 onClick={() => setPly((p) => Math.min(game.moves.length, p + 1))}
-                aria-label="Neste"
+                aria-label={t.next}
               >
                 →
               </button>

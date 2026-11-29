@@ -13,14 +13,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Sjakkanalyse",
-  description: "Gratis analyse av ferdige sjakkpartier – direkte i nettleseren.",
+  title: "Chess Analysis",
+  description: "Free post-game chess analysis, right in your browser.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="nb"
+      lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
       <body className="min-h-full flex flex-col">{children}</body>

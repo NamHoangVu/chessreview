@@ -11,7 +11,7 @@ function outcome(g: ChessComGame, user: string): "win" | "loss" | "draw" {
 }
 
 function formatTc(tc: string): string {
-  if (tc.includes("/")) return `${Math.round(Number(tc.split("/")[1]) / 86400)} d/trekk`;
+  if (tc.includes("/")) return `${Math.round(Number(tc.split("/")[1]) / 86400)} d/move`;
   const [base, inc] = tc.split("+");
   const min = Number(base) / 60;
   return `${Number.isInteger(min) ? min : base + "s"}${inc ? `+${inc}` : ""}`;
@@ -50,7 +50,7 @@ export default function GameList({
                   {t.vs} {opp.username} <span className="text-zinc-500">({opp.rating})</span>
                 </span>
                 <span className="shrink-0 text-xs text-zinc-400">
-                  {formatTc(g.timeControl)} · {new Date(g.endTime * 1000).toLocaleDateString("nb-NO")}
+                  {formatTc(g.timeControl)} · {new Date(g.endTime * 1000).toLocaleDateString("en-GB")}
                 </span>
               </button>
             </li>

@@ -1,8 +1,8 @@
-# Sjakkanalyse
+# Chess Analysis
 
 Free, open post-game chess analysis that runs entirely in your browser. Paste a PGN or pick a recent game
 from a Chess.com username, and get an engine evaluation graph, per-move classification, accuracy for both
-players and the opening name. The UI is in Norwegian (bokmål). Analysis happens after the game, not live.
+players and the opening name. Analysis happens after the game, not live.
 
 Not affiliated with or endorsed by Chess.com.
 
@@ -10,8 +10,8 @@ Not affiliated with or endorsed by Chess.com.
 
 - Input: pasted PGN, or a Chess.com username (latest games from the public Published-Data API)
 - Stockfish 19 (WASM, single-threaded "lite" build) in a Web Worker, configurable depth (default 16)
-- Move classes by win-probability loss: Briljant, Beste, Bra, Unøyaktighet, Feil, Bom.
-  "Briljant" is a best-move piece sacrifice that doesn't lose evaluation. Names and icons are original.
+- Move classes by win-probability loss: Brilliant, Best, Good, Inaccuracy, Mistake, Blunder.
+  "Brilliant" is a best-move piece sacrifice that doesn't lose evaluation. Names and icons are original.
 - Accuracy per player (Lichess-style formula), move-type counts, evaluation graph (click to jump)
 - Best-move arrow, arrow-key navigation (← → Home End), flip board, mobile-friendly dark UI
 - Opening names from the [Lichess chess-openings](https://github.com/lichess-org/chess-openings) dataset (CC0)
