@@ -1,36 +1,58 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sjakkanalyse
 
-## Getting Started
+Free, open post-game chess analysis that runs entirely in your browser. Paste a PGN or pick a recent game
+from a Chess.com username, and get an engine evaluation graph, per-move classification, accuracy for both
+players and the opening name. The UI is in Norwegian (bokmål). Analysis happens after the game, not live.
 
-First, run the development server:
+Not affiliated with or endorsed by Chess.com.
+
+## Features
+
+- Input: pasted PGN, or a Chess.com username (latest games from the public Published-Data API)
+- Stockfish 19 (WASM, single-threaded "lite" build) in a Web Worker, configurable depth (default 16)
+- Move classes by win-probability loss: Briljant, Beste, Bra, Unøyaktighet, Feil, Bom.
+  "Briljant" is a best-move piece sacrifice that doesn't lose evaluation. Names and icons are original.
+- Accuracy per player (Lichess-style formula), move-type counts, evaluation graph (click to jump)
+- Best-move arrow, arrow-key navigation (← → Home End), flip board, mobile-friendly dark UI
+- Opening names from the [Lichess chess-openings](https://github.com/lichess-org/chess-openings) dataset (CC0)
+
+## Privacy
+
+No data is stored on a server and there are no accounts. Analysis runs locally. The only network traffic is:
+
+- `/api/chesscom`: a stateless pass-through to `api.chess.com/pub/...`, used only because browsers cannot
+  set a `User-Agent` header (the Chess.com API asks clients to send one). Responses are cached for 5 minutes,
+  upstream requests are sequential, and the client throttles its own calls. Nothing is logged or stored.
+- `/openings.json` and `/stockfish/*`: static files.
+
+Only the public Chess.com Published-Data API is used. No scraping.
+
+## Development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The engine files are committed under `public/stockfish`. To refresh them or the openings data:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+node scripts/copy-stockfish.mjs     # copies the Stockfish build from node_modules
+node scripts/build-openings.mjs     # rebuilds public/openings.json from the Lichess dataset
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deploy
 
-## Learn More
+Push to GitHub and import the repo on [Vercel](https://vercel.com) (free Hobby plan). No environment variables
+or special headers are needed, because the single-threaded engine does not require cross-origin isolation.
 
-To learn more about Next.js, take a look at the following resources:
+## License
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+This project is licensed under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)).
+It bundles [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0), a WebAssembly port of
+[Stockfish](https://stockfishchess.org), so the combined work must be distributed under the GPL as well.
+The corresponding source for the bundled engine is available from the Stockfish.js repository and the
+`stockfish` npm package.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Opening data: Lichess chess-openings, CC0.
