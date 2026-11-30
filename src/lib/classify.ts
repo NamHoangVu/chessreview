@@ -76,6 +76,25 @@ export function classifyGame(game: ParsedGame, evals: PositionEval[]): MoveAnaly
 export interface PlayerSummary {
   accuracy: number;
   counts: Record<MoveClass, number>;
+  /** Average centipawn loss per move (each move capped at 1000). */
+  acpl: number;
+  /** Rough estimate of the playing level in this game (null if too few moves). */
+  estimatedElo: number | null;
+}
+
+/** A single move can cost at most this many centipawns in the average (so one blown mate doesn't dominate). */
+const CP_LOSS_CAP = 1000;
+/** Too few moves make the estimate meaningless. */
+const MIN_MOVES_FOR_ESTIMATE = 8;
+
+/**
+ * Rough playing-level estimate from average centipawn loss: elo = 3100 * exp(-0.01 * acpl).
+ * This is a simple public rule of thumb, NOT calibrated on our data and NOT any site's official
+ * "game rating". It is only meant as a ballpark (rounded to the nearest 50).
+ */
+export function estimateElo(acpl: number): number {
+  const raw = 3100 * Math.exp(-0.01 * acpl);
+  return Math.max(100, Math.min(3100, Math.round(raw / 50) * 50));
 }
 
 const emptyCounts = (): Record<MoveClass, number> => ({
@@ -90,16 +109,22 @@ const emptyCounts = (): Record<MoveClass, number> => ({
 /** Per-player accuracy (mean of arithmetic and harmonic mean) and move counts. */
 export function summarise(game: ParsedGame, analysis: MoveAnalysis[]): Record<Color, PlayerSummary> {
   const out: Record<Color, PlayerSummary> = {
-    w: { accuracy: 100, counts: emptyCounts() },
-    b: { accuracy: 100, counts: emptyCounts() },
+    w: { accuracy: 100, counts: emptyCounts(), acpl: 0, estimatedElo: null },
+    b: { accuracy: 100, counts: emptyCounts(), acpl: 0, estimatedElo: null },
   };
   for (const color of ["w", "b"] as const) {
     const accs: number[] = [];
+    const losses: number[] = [];
     game.moves.forEach((m, i) => {
       if (m.color !== color) return;
       out[color].counts[analysis[i].cls]++;
       accs.push(moveAccuracy(analysis[i].winLoss));
+      losses.push(Math.min(analysis[i].cpLoss, CP_LOSS_CAP));
     });
+    if (losses.length) {
+      out[color].acpl = losses.reduce((a, b) => a + b, 0) / losses.length;
+      if (losses.length >= MIN_MOVES_FOR_ESTIMATE) out[color].estimatedElo = estimateElo(out[color].acpl);
+    }
     if (accs.length) {
       const mean = accs.reduce((a, b) => a + b, 0) / accs.length;
       const harmonic = accs.length / accs.reduce((a, b) => a + 1 / Math.max(b, 0.01), 0);

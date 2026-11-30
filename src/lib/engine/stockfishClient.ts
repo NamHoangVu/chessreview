@@ -10,7 +10,7 @@ interface Pending {
   depth: number;
   resolve: (e: PositionEval) => void;
   reject: (err: Error) => void;
-  last: { cp: number; mate: number | null; depth: number } | null;
+  last: { cp: number; mate: number | null; depth: number; pv: string[] } | null;
 }
 
 /**
@@ -67,11 +67,13 @@ export class StockfishClient {
       const cpM = / score cp (-?\d+)/.exec(line);
       const mateM = / score mate (-?\d+)/.exec(line);
       const whiteSign = p.fen.split(" ")[1] === "b" ? -1 : 1;
+      const pvAt = line.indexOf(" pv ");
+      const pv = pvAt >= 0 ? line.slice(pvAt + 4).trim().split(" ").slice(0, 8) : (p.last?.pv ?? []);
       if (mateM) {
         const m = Number(mateM[1]) * whiteSign;
-        p.last = { cp: Math.sign(m) * (MATE_CP - Math.abs(m)), mate: m, depth };
+        p.last = { cp: Math.sign(m) * (MATE_CP - Math.abs(m)), mate: m, depth, pv };
       } else if (cpM) {
-        p.last = { cp: Number(cpM[1]) * whiteSign, mate: null, depth };
+        p.last = { cp: Number(cpM[1]) * whiteSign, mate: null, depth, pv };
       }
     } else if (line.startsWith("bestmove")) {
       const best = line.split(" ")[1];
@@ -80,6 +82,7 @@ export class StockfishClient {
         cp: p.last?.cp ?? 0,
         mate: p.last?.mate ?? null,
         bestUci: best && best !== "(none)" ? best : null,
+        pv: p.last?.pv ?? [],
         depth: p.last?.depth ?? p.depth,
       });
     }

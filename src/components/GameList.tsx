@@ -10,11 +10,17 @@ function outcome(g: ChessComGame, user: string): "win" | "loss" | "draw" {
   return "loss";
 }
 
-function formatTc(tc: string): string {
-  if (tc.includes("/")) return `${Math.round(Number(tc.split("/")[1]) / 86400)} d/move`;
+/** e.g. "Blitz · 3 min + 2 sec", "Rapid · 10 min", "Daily · 3 days/move". */
+function formatTc(tc: string, timeClass: string): string {
+  const type = timeClass.charAt(0).toUpperCase() + timeClass.slice(1);
+  if (tc.includes("/")) {
+    const days = Math.round(Number(tc.split("/")[1]) / 86400);
+    return `${type} · ${days} ${days === 1 ? "day" : "days"}/move`;
+  }
   const [base, inc] = tc.split("+");
   const min = Number(base) / 60;
-  return `${Number.isInteger(min) ? min : base + "s"}${inc ? `+${inc}` : ""}`;
+  const baseText = Number.isInteger(min) ? `${min} min` : `${base} sec`;
+  return `${type} · ${baseText}${inc ? ` + ${inc} sec` : ""}`;
 }
 
 const color = { win: "text-emerald-400", loss: "text-red-400", draw: "text-zinc-400" } as const;
@@ -49,8 +55,9 @@ export default function GameList({
                 <span className="min-w-0 flex-1 truncate">
                   {t.vs} {opp.username} <span className="text-zinc-500">({opp.rating})</span>
                 </span>
-                <span className="shrink-0 text-xs text-zinc-400">
-                  {formatTc(g.timeControl)} · {new Date(g.endTime * 1000).toLocaleDateString("en-GB")}
+                <span className="shrink-0 text-right text-xs text-zinc-400">
+                  <span className="block">{formatTc(g.timeControl, g.timeClass)}</span>
+                  <span className="block text-zinc-500">{new Date(g.endTime * 1000).toLocaleDateString("en-GB")}</span>
                 </span>
               </button>
             </li>

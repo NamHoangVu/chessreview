@@ -1,20 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Chess } from "chess.js";
 import GameInput from "./GameInput";
-import ReviewBoard from "./ReviewBoard";
+import ReviewBoard, { type BestMovePreview } from "./ReviewBoard";
+import EvalBar from "./EvalBar";
 import EvalGraph from "./EvalGraph";
 import MoveList from "./MoveList";
-import SummaryPanel from "./SummaryPanel";
+import SummaryPanel, { playerRating } from "./SummaryPanel";
 import ClassBadge from "./ClassBadge";
 import { parsePgn } from "@/lib/pgn";
 import { analyseGame } from "@/lib/analysis";
 import { classifyGame, summarise } from "@/lib/classify";
-import { findOpening } from "@/lib/openings";
-import { classLabel, t } from "@/lib/i18n";
-import type { ParsedGame, PositionEval } from "@/types";
-
-const DEFAULT_DEPTH = 16;
+import { findBookNames, findOpening } from "@/lib/openings";
+import { explainMove } from "@/lib/explain";
+import { t } from "@/lib/i18n";
+import { PRESETS, resolveLevel, type Level, type Preset } from "@/lib/depth";
+import type { Color, ParsedGame, PositionEval } from "@/types";
 
 function formatEval(e: PositionEval): string {
   if (e.mate !== null) return e.mate === 0 ? "#" : `${e.mate > 0 ? "+" : "-"}M${Math.abs(e.mate)}`;
@@ -26,10 +28,15 @@ export default function App() {
   const [game, setGame] = useState<ParsedGame | null>(null);
   const [evals, setEvals] = useState<PositionEval[] | null>(null);
   const [opening, setOpening] = useState<{ eco: string; name: string } | null>(null);
+  const [book, setBook] = useState<(string | null)[] | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [ply, setPly] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [depth, setDepth] = useState(DEFAULT_DEPTH);
+  /** Ply for which "play the best move" is active; any navigation returns to the real game. */
+  const [previewPly, setPreviewPly] = useState<number | null>(null);
+  const [level, setLevel] = useState<Level>("auto");
+  /** Depth and preset actually used for the current game (Auto resolves per game). */
+  const [used, setUsed] = useState<{ preset: Preset; depth: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -42,6 +49,8 @@ export default function App() {
       setError(null);
       setProgress({ done: 0, total: g.moves.length + 1 });
       findOpening(g).then((o) => !ctrl.signal.aborted && setOpening(o), () => {});
+      setBook(null);
+      findBookNames(g).then((b) => !ctrl.signal.aborted && setBook(b), () => {});
       try {
         const result = await analyseGame(g, d, (done, total) => setProgress({ done, total }), ctrl.signal);
         if (!ctrl.signal.aborted) setEvals(result);
@@ -55,7 +64,7 @@ export default function App() {
   );
 
   const loadPgn = useCallback(
-    (pgn: string) => {
+    (pgn: string, side: Color = "w", rating?: number) => {
       let g: ParsedGame;
       try {
         g = parsePgn(pgn);
@@ -66,9 +75,13 @@ export default function App() {
       setGame(g);
       setOpening(null);
       setPly(0);
-      void startAnalysis(g, depth);
+      // Put the user's own side at the bottom of the board.
+      setFlipped(side === "b");
+      const chosen = resolveLevel(level, rating);
+      setUsed(chosen);
+      void startAnalysis(g, chosen.depth);
     },
-    [depth, startAnalysis],
+    [level, startAnalysis],
   );
 
   const reset = useCallback(() => {
@@ -85,6 +98,7 @@ export default function App() {
     if (!game) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && ["TEXTAREA", "INPUT"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") setPreviewPly(null);
       if (e.key === "ArrowRight") setPly((p) => Math.min(game.moves.length, p + 1));
       else if (e.key === "ArrowLeft") setPly((p) => Math.max(0, p - 1));
       else if (e.key === "Home") setPly(0);
@@ -96,19 +110,46 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [game]);
 
+  // Adjust state during render: when the displayed ply changes, drop any best-move preview.
+  const [shownPly, setShownPly] = useState(ply);
+  if (shownPly !== ply) {
+    setShownPly(ply);
+    setPreviewPly(null);
+  }
+
   const analysis = useMemo(() => (game && evals ? classifyGame(game, evals) : null), [game, evals]);
   const summary = useMemo(() => (game && analysis ? summarise(game, analysis) : null), [game, analysis]);
 
   const current = ply > 0 && analysis ? analysis[ply - 1] : null;
+  const explanation = useMemo(
+    () => (game && evals && analysis && ply > 0 ? explainMove(game, evals, analysis, book, ply - 1) : null),
+    [game, evals, analysis, book, ply],
+  );
+  const preview = useMemo<BestMovePreview | null>(() => {
+    if (previewPly === null || !game || !evals || previewPly < 1) return null;
+    const move = game.moves[previewPly - 1];
+    const best = evals[previewPly - 1]?.bestUci;
+    if (!move || !best) return null;
+    try {
+      const chess = new Chess(move.fenBefore);
+      chess.move({ from: best.slice(0, 2), to: best.slice(2, 4), promotion: best[4] });
+      return { fenBefore: move.fenBefore, fenAfter: chess.fen(), uci: best };
+    } catch {
+      return null;
+    }
+  }, [previewPly, game, evals]);
+  const previewing = preview !== null && previewPly === ply;
+  const barEval = evals ? (previewing ? (evals[ply - 1] ?? null) : (evals[ply] ?? null)) : null;
+
   // Best move for the side to move in the displayed position.
-  const bestUci = evals?.[ply]?.bestUci ?? null;
+  const bestUci = explanation?.best && evals ? (evals[ply - 1]?.bestUci ?? null) : null;
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-4">
-      <header className="flex items-start justify-between gap-4">
+    <main className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-col gap-4 p-4 lg:h-dvh lg:overflow-hidden">
+      <header className="flex shrink-0 items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">{t.appName}</h1>
-          <p className="text-sm text-zinc-400">{t.tagline}</p>
+          <p className={`text-sm text-zinc-400 ${game ? "lg:hidden" : ""}`}>{t.tagline}</p>
         </div>
         {game && (
           <button className="shrink-0 rounded bg-zinc-800 px-3 py-1 text-sm hover:bg-zinc-700" onClick={reset}>
@@ -118,46 +159,102 @@ export default function App() {
       </header>
 
       {!game ? (
-        <GameInput onPgn={loadPgn} error={error} depth={depth} onDepth={setDepth} />
+        <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <GameInput onPgn={loadPgn} error={error} level={level} onLevel={setLevel} />
+        </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,640px)_1fr]">
-          <div className="space-y-3">
+        <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+          <div className="space-y-3 lg:w-[calc(min(calc(100dvh-14rem),52vw)+2.25rem)]">
             <p className="text-center text-sm text-zinc-300">
-              {game.headers.White ?? t.white} {t.vs} {game.headers.Black ?? t.black}
+              {game.headers.White ?? t.white}
+              {playerRating(game, "w") ? ` (${playerRating(game, "w")})` : ""} {t.vs} {game.headers.Black ?? t.black}
+              {playerRating(game, "b") ? ` (${playerRating(game, "b")})` : ""}
               {game.headers.Result ? ` · ${game.headers.Result}` : ""}
             </p>
-            <ReviewBoard game={game} ply={ply} flipped={flipped} bestUci={bestUci} />
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <button className="rounded bg-zinc-800 px-3 py-1" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label={t.previous}>
+            <div className="flex gap-2">
+              <EvalBar evalNow={barEval} flipped={flipped} />
+              <div className="min-w-0 flex-1">
+                <ReviewBoard
+                  game={game}
+                  ply={ply}
+                  flipped={flipped}
+                  bestUci={bestUci}
+                  preview={previewing ? preview : null}
+                  badgeClass={current?.cls ?? null}
+                />
+              </div>
+            </div>
+            {/* Fixed layout: the buttons stay in the same place whatever the move, so they can be clicked quickly. */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                className="w-11 shrink-0 rounded bg-zinc-800 py-1 hover:bg-zinc-700"
+                onClick={() => {
+                  setPreviewPly(null);
+                  setPly((p) => Math.max(0, p - 1));
+                }}
+                aria-label={t.previous}
+              >
                 ←
               </button>
               <button
-                className="rounded bg-zinc-800 px-3 py-1"
-                onClick={() => setPly((p) => Math.min(game.moves.length, p + 1))}
+                className="w-11 shrink-0 rounded bg-zinc-800 py-1 hover:bg-zinc-700"
+                onClick={() => {
+                  setPreviewPly(null);
+                  setPly((p) => Math.min(game.moves.length, p + 1));
+                }}
                 aria-label={t.next}
               >
                 →
               </button>
-              <button className="rounded bg-zinc-800 px-3 py-1 text-sm" onClick={() => setFlipped((f) => !f)}>
-                {t.flip}
+              <button
+                disabled={!explanation?.best}
+                className="w-44 shrink-0 rounded bg-emerald-700 px-3 py-1 text-sm font-medium text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+                onClick={() => setPreviewPly(previewing ? null : ply)}
+              >
+                {previewing ? t.backToGame : t.playBest}
               </button>
               {evals && (
-                <span className="ml-2 font-mono text-sm text-zinc-300">
+                <span className="ml-auto whitespace-nowrap font-mono text-sm text-zinc-300">
                   {t.evaluation}: {formatEval(evals[ply])}
                 </span>
               )}
             </div>
-            {current && (
-              <p className="flex items-center justify-center gap-2 text-sm">
-                <ClassBadge cls={current.cls} />
-                <span className="font-mono">{game.moves[ply - 1].san}</span>
-                <span className="text-zinc-400">– {classLabel[current.cls]}</span>
-              </p>
-            )}
             <p className="text-center text-xs text-zinc-500">{t.hintKeys}</p>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+            {current && explanation && (
+              <div className="space-y-2 rounded-lg border border-zinc-800 p-3 text-sm">
+                <p className="flex items-center gap-2 font-medium">
+                  <ClassBadge cls={current.cls} />
+                  <span>{explanation.headline}</span>
+                </p>
+                {explanation.lines.map((l, k) => (
+                  <p key={k} className="text-zinc-300">
+                    {l}
+                  </p>
+                ))}
+                {explanation.best && (
+                  <div className="space-y-1 border-t border-zinc-800 pt-2">
+                    <p className="text-emerald-300">
+                      {t.bestMove}: <span className="font-mono">{explanation.best.san}</span>
+                      {explanation.best.description ? ` — it ${explanation.best.description}` : ""}
+                    </p>
+                    {explanation.best.why.map((w, k) => (
+                      <p key={k} className="text-zinc-300">
+                        {w}
+                      </p>
+                    ))}
+                    {previewing && <p className="text-xs text-zinc-400">{t.previewNote}</p>}
+                    {explanation.best.line && (
+                      <p className="font-mono text-xs text-zinc-400">
+                        {t.bestLine}: {explanation.best.line}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {progress && (
               <div>
                 <div className="mb-1 flex justify-between text-sm text-zinc-400">
@@ -179,19 +276,27 @@ export default function App() {
             {error && (
               <p className="text-sm text-red-400">
                 {error}{" "}
-                <button className="underline" onClick={() => void startAnalysis(game, depth)}>
+                <button className="underline" onClick={() => void startAnalysis(game, used?.depth ?? PRESETS.standard.depth)}>
                   {t.reAnalyse}
                 </button>
               </p>
             )}
+            {evals && used && (
+              <p className="text-xs text-zinc-500">
+                {t.analysedAt} {used.depth} ({PRESETS[used.preset].label})
+              </p>
+            )}
             {evals && <EvalGraph evals={evals} ply={ply} onSelect={setPly} />}
-            {summary && <SummaryPanel game={game} summary={summary} opening={opening} />}
-            <MoveList game={game} analysis={analysis} ply={ply} onSelect={setPly} />
+            {/* Side by side on wide screens so the summary is visible without scrolling. */}
+            <div className="grid gap-4 xl:grid-cols-2">
+              <MoveList game={game} analysis={analysis} ply={ply} onSelect={setPly} />
+              {summary && <SummaryPanel game={game} summary={summary} opening={opening} />}
+            </div>
           </div>
         </div>
       )}
 
-      <footer className="border-t border-zinc-800 pt-4 text-xs text-zinc-500">{t.footer}</footer>
+      <footer className="shrink-0 border-t border-zinc-800 pt-3 text-xs text-zinc-500">{t.footer}</footer>
     </main>
   );
 }

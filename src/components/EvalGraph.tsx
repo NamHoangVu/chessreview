@@ -20,7 +20,7 @@ export default function EvalGraph({ evals, ply, onSelect }: Props) {
   const zero = max <= 0 ? 0 : min >= 0 ? 1 : max / (max - min);
   return (
     <div>
-      <div className="h-32 w-full cursor-pointer sm:h-40">
+      <div className="h-32 w-full cursor-pointer sm:h-40 lg:h-28">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={data}

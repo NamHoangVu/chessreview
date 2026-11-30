@@ -11,8 +11,16 @@ interface Props {
   opening: { eco: string; name: string } | null;
 }
 
+/** Rating of a player from the PGN headers (Chess.com writes WhiteElo / BlackElo). */
+export function playerRating(game: ParsedGame, color: Color): number | null {
+  const n = Number(game.headers[color === "w" ? "WhiteElo" : "BlackElo"]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export default function SummaryPanel({ game, summary, opening }: Props) {
   const name = (c: Color) => game.headers[c === "w" ? "White" : "Black"] ?? (c === "w" ? t.white : t.black);
+  const hasRating = playerRating(game, "w") !== null || playerRating(game, "b") !== null;
+  const hasEstimate = summary.w.estimatedElo !== null || summary.b.estimatedElo !== null;
   return (
     <div className="space-y-3 rounded-lg border border-zinc-800 p-3">
       {opening && (
@@ -30,11 +38,29 @@ export default function SummaryPanel({ game, summary, opening }: Props) {
           </tr>
         </thead>
         <tbody>
+          {hasRating && (
+            <tr className="border-t border-zinc-800">
+              <td className="py-1.5 text-zinc-400">{t.rating}</td>
+              <td className="px-2 text-right tabular-nums">{playerRating(game, "w") ?? "–"}</td>
+              <td className="px-2 text-right tabular-nums">{playerRating(game, "b") ?? "–"}</td>
+            </tr>
+          )}
           <tr className="border-t border-zinc-800">
             <td className="py-1.5 text-zinc-400">{t.accuracy}</td>
             <td className="px-2 text-right text-base font-semibold">{summary.w.accuracy.toFixed(1)}%</td>
             <td className="px-2 text-right text-base font-semibold">{summary.b.accuracy.toFixed(1)}%</td>
           </tr>
+          {hasEstimate && (
+            <tr className="border-t border-zinc-800">
+              <td className="py-1.5 text-zinc-400">{t.playedLike}</td>
+              <td className="px-2 text-right tabular-nums">
+                {summary.w.estimatedElo !== null ? `~${summary.w.estimatedElo}` : "–"}
+              </td>
+              <td className="px-2 text-right tabular-nums">
+                {summary.b.estimatedElo !== null ? `~${summary.b.estimatedElo}` : "–"}
+              </td>
+            </tr>
+          )}
           {ORDER.map((cls) => (
             <tr key={cls} className="border-t border-zinc-800">
               <td className="py-1">
@@ -49,6 +75,7 @@ export default function SummaryPanel({ game, summary, opening }: Props) {
           ))}
         </tbody>
       </table>
+      {hasEstimate && <p className="text-xs text-zinc-500">{t.estimateNote}</p>}
     </div>
   );
 }

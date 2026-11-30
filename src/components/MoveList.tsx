@@ -12,9 +12,17 @@ interface Props {
 }
 
 export default function MoveList({ game, analysis, ply, onSelect }: Props) {
+  const listRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef<HTMLButtonElement>(null);
+  // Keep the current move visible by scrolling only the list itself. (scrollIntoView would also scroll
+  // the whole page, which on a phone pushes the board and buttons out of view while stepping.)
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const el = activeRef.current;
+    if (!list || !el) return;
+    if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop;
+    else if (el.offsetTop + el.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = el.offsetTop + el.offsetHeight - list.clientHeight;
   }, [ply]);
 
   const rows: number[] = [];
@@ -39,7 +47,7 @@ export default function MoveList({ game, analysis, ply, onSelect }: Props) {
   };
 
   return (
-    <div className="max-h-64 overflow-y-auto rounded-lg border border-zinc-800 p-1 lg:max-h-[28rem]">
+    <div ref={listRef} className="relative max-h-64 overflow-y-auto rounded-lg border border-zinc-800 p-1 lg:max-h-[26rem]">
       {rows.map((i) => (
         <div key={i} className="grid grid-cols-[2rem_1fr_1fr] items-center">
           <span className="pl-1 text-xs text-zinc-500">{i / 2 + 1}.</span>

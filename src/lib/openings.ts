@@ -1,3 +1,4 @@
+import { Chess } from "chess.js";
 import type { ParsedGame } from "@/types";
 
 type OpeningMap = Record<string, [string, string]>;
@@ -19,4 +20,35 @@ export async function findOpening(game: ParsedGame): Promise<{ eco: string; name
     if (hit) return { eco: hit[0], name: hit[1] };
   }
   return null;
+}
+
+/**
+ * For each position of the game (index 0 = start), the opening name if that exact
+ * position is in the Lichess dataset, else null. Used to flag "book" moves.
+ */
+export async function findBookNames(game: ParsedGame): Promise<(string | null)[]> {
+  const map = await load();
+  const fens = [game.startFen, ...game.moves.map((m) => m.fenAfter)];
+  return fens.map((f) => map[epd(f)]?.[1] ?? null);
+}
+
+/** Load the openings dataset (shared, cached). */
+export function loadOpeningMap(): Promise<OpeningMap> {
+  return load();
+}
+
+/** Deepest opening reached while replaying `sans` from the start position. */
+export function openingForSans(map: OpeningMap, sans: string[]): { eco: string; name: string } | null {
+  const chess = new Chess();
+  let found: { eco: string; name: string } | null = null;
+  for (const san of sans) {
+    try {
+      chess.move(san);
+    } catch {
+      break;
+    }
+    const hit = map[epd(chess.fen())];
+    if (hit) found = { eco: hit[0], name: hit[1] };
+  }
+  return found;
 }

@@ -33,6 +33,8 @@ export interface PositionEval {
   mate: number | null;
   /** Best move in UCI for the side to move in this position. */
   bestUci: string | null;
+  /** Engine's best line (UCI moves) starting with the best move. */
+  pv?: string[];
   depth: number;
 }
 

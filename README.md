@@ -1,27 +1,36 @@
 # Chess Analysis
 
-Free, open post-game chess analysis that runs entirely in your browser. Paste a PGN or pick a recent game
-from a Chess.com username, and get an engine evaluation graph, per-move classification, accuracy for both
+Free, open post-game chess analysis that runs entirely in your browser. Enter a Chess.com username, pick a recent game, and get an engine evaluation graph, per-move classification, accuracy for both
 players and the opening name. Analysis happens after the game, not live.
 
 Not affiliated with or endorsed by Chess.com.
 
 ## Features
 
-- Input: pasted PGN, or a Chess.com username (latest games from the public Published-Data API)
-- Stockfish 19 (WASM, single-threaded "lite" build) in a Web Worker, configurable depth (default 16)
+- "Login" without accounts: your Chess.com username is remembered in this browser (localStorage) so your recent games load automatically next time; "Log out" forgets it. Nothing is sent to a server.
+- Input: a Chess.com username (latest games from the public Published-Data API); your own side is shown at the bottom of the board
+- Stockfish 19 (WASM, single-threaded "lite" build) in a Web Worker. Choose Fast (depth 14), Standard (16) or Thorough (18), or leave it on Auto, which picks a level from your rating in each game (under 1000 Fast, 1000-1999 Standard, 2000+ Thorough). Rough times for a 40-move game on a desktop: 5 s, 20 s and 1 min.
 - Move classes by win-probability loss: Brilliant, Best, Good, Inaccuracy, Mistake, Blunder.
   "Brilliant" is a best-move piece sacrifice that doesn't lose evaluation. Names and icons are original.
+- For mistakes the explanation says what was lost: a piece left hanging, a trade made while behind in material, or what the opponent's best reply does. It follows the engine's line, so a protected piece that is simply traded is not reported as lost.
+- Explanations are specific to the position: they say which piece a move defends, which threat it answers or ignores, what it attacks and which line it opens, based on who attacks and defends what before and after the move.
+- A written explanation for every move (why it was good or bad: hung pieces, allowed or missed mates, material won, book moves), generated locally from the engine evaluation and chess rules; no AI service involved
+- Player profile tab: all-time games and record per time control, current and best rating, results over the last ~300 games (as White / Black), most played openings with win rates, how games were won or lost, rating trend and a few takeaways. Everything is computed in your browser from public Chess.com data.
+- "Play best move" button: for any move where a better one existed (Good, Inaccuracy, Mistake, Blunder), one click takes the move back and plays the best move so you can see it; arrow keys return to the real game. The best line is shown as text too.
+- Ratings: each player's rating (from the PGN) next to their name, plus a rough "Played like" estimate from average centipawn loss (elo = 3100 * exp(-0.01 * ACPL)). The estimate is an uncalibrated rule of thumb, not an official rating.
+- Why the best move is best: a short text based on the move itself (check, capture, attack, castling, development) and the engine's line (forced mate, material won), plus the evaluation after the best move versus the move played.
 - Accuracy per player (Lichess-style formula), move-type counts, evaluation graph (click to jump)
-- Best-move arrow, arrow-key navigation (← → Home End), flip board, mobile-friendly dark UI
+- A badge on the square each move ended on shows its class (Brilliant, Best, Good, Inaccuracy, Mistake, Blunder).
+- An evaluation bar next to the board shows who is ahead and updates as you step through the game (it flips with the board).
+- Best-move arrow, arrow-key navigation (← → Home End), mobile-friendly dark UI
 - Opening names from the [Lichess chess-openings](https://github.com/lichess-org/chess-openings) dataset (CC0)
 
 ## Privacy
 
 No data is stored on a server and there are no accounts. Analysis runs locally. The only network traffic is:
 
-- `/api/chesscom`: a stateless pass-through to `api.chess.com/pub/...`, used only because browsers cannot
-  set a `User-Agent` header (the Chess.com API asks clients to send one). Responses are cached for 5 minutes,
+- `/api/chesscom` and `/api/chesscom/profile`: stateless pass-throughs to `api.chess.com/pub/...`, used only because browsers cannot
+  set a `User-Agent` header (the Chess.com API asks clients to send one). Responses are cached for 1 minute (the Refresh button bypasses the cache),
   upstream requests are sequential, and the client throttles its own calls. Nothing is logged or stored.
 - `/openings.json` and `/stockfish/*`: static files.
 
