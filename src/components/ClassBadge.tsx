@@ -1,14 +1,18 @@
 import type { MoveClass } from "@/types";
 import { classLabel } from "@/lib/i18n";
 
-/** Original badge set: colour + glyph per class (not derived from any other site's icons). */
+/** Round text badges: a colour and a short symbol per class. */
 export const classStyle: Record<MoveClass, { color: string; glyph: string }> = {
-  brilliant: { color: "#3b82f6", glyph: "!" },
-  best: { color: "#22c55e", glyph: "★" },
-  good: { color: "#22c55e", glyph: "✓" },
-  inaccuracy: { color: "#f59e0b", glyph: "?" },
-  mistake: { color: "#ef4444", glyph: "✕" },
-  blunder: { color: "#b91c1c", glyph: "??" },
+  brilliant: { color: "#1bada6", glyph: "!!" },
+  great: { color: "#5c8bb0", glyph: "!" },
+  best: { color: "#81b64c", glyph: "★" },
+  excellent: { color: "#96bc4b", glyph: "✓" },
+  good: { color: "#a3b27d", glyph: "✓" },
+  book: { color: "#a88865", glyph: "≡" },
+  inaccuracy: { color: "#f7c631", glyph: "?!" },
+  mistake: { color: "#e58f2a", glyph: "?" },
+  miss: { color: "#ff7769", glyph: "✕" },
+  blunder: { color: "#ca3431", glyph: "??" },
 };
 
 export default function ClassBadge({ cls, size = 18 }: { cls: MoveClass; size?: number }) {

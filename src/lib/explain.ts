@@ -1,5 +1,5 @@
 import { Chess, type Move, type Square } from "chess.js";
-import type { MoveAnalysis, ParsedGame, PositionEval } from "@/types";
+import type { MoveAnalysis, MoveClass, ParsedGame, PositionEval } from "@/types";
 import { winPercent } from "@/lib/classify";
 import { classLabel } from "@/lib/i18n";
 
@@ -217,6 +217,9 @@ function lineReason(fenAfter: string, pv: string[], color: "w" | "b", side: stri
   return null;
 }
 
+/** Classes where the move was at least nearly as good as the engine's choice. */
+const GOOD_CLASSES = new Set<MoveClass>(["brilliant", "great", "best", "excellent", "good", "book"]);
+
 export function explainMove(
   game: ParsedGame,
   evals: PositionEval[],
@@ -250,13 +253,18 @@ export function explainMove(
 
   const headline = `${m.san} — ${classLabel[a.cls]}`;
 
-  if (a.cls === "best" || a.cls === "brilliant" || a.cls === "good") {
+  if (GOOD_CLASSES.has(a.cls)) {
     const bookName = book?.[i + 1];
     if (a.cls === "brilliant") {
       lines.push(
         `${side} gives up the ${NAME[played.piece]} on ${played.to}, but it works: the engine still rates the position as ${standAfter} for ${side} (${fmt(after)}), so the material is repaid with activity or a lasting attack.`,
       );
-    } else if (bookName) {
+    } else if (a.cls === "great" && before.multi && before.multi.second !== null) {
+      const secondBest: PositionEval = { cp: before.multi.second, mate: null, bestUci: null, depth: 0 };
+      lines.push(
+        `It is close to the only good move here: the next best alternative would drop the evaluation from ${fmtFor(before, sign)} to ${fmtFor(secondBest, sign)} for ${side}.`,
+      );
+    } else if (a.cls === "book" && bookName) {
       lines.push(`A well-known opening move (${bookName}).`);
     }
 
@@ -293,7 +301,10 @@ export function explainMove(
       lines.push(`It is the best way to limit the damage; the position is ${standAfter} for ${side}.`);
     }
   } else {
-    // inaccuracy / mistake / blunder: find the most concrete reason.
+    // inaccuracy / mistake / miss / blunder: find the most concrete reason.
+    if (a.cls === "miss" && prev) {
+      lines.push(`${m.color === "w" ? "Black" : "White"}'s last move (${prev.san}) was a mistake, but this move does not take advantage of it.`);
+    }
     const sanReply = reply?.move.san;
     // A capture only counts as lost material if the engine's longer line confirms it (a protected piece can be
     // taken and then recaptured, which is a trade and not a loss).
@@ -342,7 +353,7 @@ export function explainMove(
   // The "best move" section is only shown when there was a better move than the one played
   // (Good, Inaccuracy, Mistake, Blunder). For Best and Brilliant moves there is nothing to add.
   let best: Explanation["best"];
-  const hadBetter = a.cls === "good" || a.cls === "inaccuracy" || a.cls === "mistake" || a.cls === "blunder";
+  const hadBetter = a.cls === "good" || a.cls === "inaccuracy" || a.cls === "mistake" || a.cls === "miss" || a.cls === "blunder";
   const bestMove = hadBetter && before.bestUci && before.bestUci !== m.uci ? (bestPlay ?? playUci(m.fenBefore, before.bestUci)) : null;
   if (bestMove) {
     best = {

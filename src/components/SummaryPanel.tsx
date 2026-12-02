@@ -2,8 +2,9 @@ import type { Color, MoveClass, ParsedGame } from "@/types";
 import type { PlayerSummary } from "@/lib/classify";
 import { classLabel, t } from "@/lib/i18n";
 import ClassBadge from "./ClassBadge";
+import { CLASS_ORDER } from "@/lib/classify";
 
-const ORDER: MoveClass[] = ["brilliant", "best", "good", "inaccuracy", "mistake", "blunder"];
+const ORDER: MoveClass[] = CLASS_ORDER;
 
 interface Props {
   game: ParsedGame;

@@ -1,9 +1,13 @@
 export type MoveClass =
   | "brilliant"
+  | "great"
   | "best"
+  | "excellent"
   | "good"
+  | "book"
   | "inaccuracy"
   | "mistake"
+  | "miss"
   | "blunder";
 
 export type Color = "w" | "b";
@@ -35,6 +39,11 @@ export interface PositionEval {
   bestUci: string | null;
   /** Engine's best line (UCI moves) starting with the best move. */
   pv?: string[];
+  /**
+   * Only set when the engine's choice was played in a balanced position: the top move's score and the
+   * second-best move's score (White's view, from a quick MultiPV 2 search). Used to find "only moves".
+   */
+  multi?: { top: number; second: number | null };
   depth: number;
 }
 

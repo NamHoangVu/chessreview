@@ -116,17 +116,16 @@ export default function ReviewBoard({ game, ply, flipped, bestUci, threatUci, pr
     squareStyles[last.slice(2, 4)] = HIGHLIGHT;
   }
 
-  // Like chess.com: only one arrow at a time. The opponent's threat takes priority over the
-  // "you should have played this instead" arrow, since it's the more urgent thing to see.
-  // Neither applies once the user has moved a piece themselves.
-  const arrows =
-    sandboxing
-      ? []
-      : threatUci && threatUci.length >= 4
-        ? [{ startSquare: threatUci.slice(0, 2), endSquare: threatUci.slice(2, 4), color: "rgba(239, 68, 68, 0.85)" }]
-        : bestUci && bestUci.length >= 4
-          ? [{ startSquare: bestUci.slice(0, 2), endSquare: bestUci.slice(2, 4), color: "rgba(34, 197, 94, 0.85)" }]
-          : [];
+  // The parent decides which arrow to show, one at a time so they never overlap:
+  //  - green: the move that should have been played instead
+  //  - red: the opponent's threat, i.e. their best reply to the move that was played
+  // No arrows once the user has moved a piece themselves.
+  const arrowFor = (uci: string, color: string) => ({ startSquare: uci.slice(0, 2), endSquare: uci.slice(2, 4), color });
+  const arrows = [];
+  if (!sandboxing) {
+    if (threatUci && threatUci.length >= 4) arrows.push(arrowFor(threatUci, "rgba(239, 68, 68, 0.8)"));
+    if (bestUci && bestUci.length >= 4) arrows.push(arrowFor(bestUci, "rgba(34, 197, 94, 0.9)"));
+  }
 
   // Lets the user drag pieces around freely to explore, the same as the real game's move rules
   // (chess.js still enforces whose turn it is, legal moves, etc). Promotions always go to a queen.

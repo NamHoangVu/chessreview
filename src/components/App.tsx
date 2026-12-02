@@ -35,6 +35,8 @@ export default function App() {
   const [flipped, setFlipped] = useState(false);
   /** Ply for which "play the best move" is active; any navigation returns to the real game. */
   const [previewPly, setPreviewPly] = useState<number | null>(null);
+  /** Which arrow the board shows. Only one at a time: the better move (green) or the opponent's threat (red). */
+  const [arrowKind, setArrowKind] = useState<"best" | "threat">("best");
   const [level, setLevel] = useState<Level>("auto");
   /** Depth and preset actually used for the current game (Auto resolves per game). */
   const [used, setUsed] = useState<{ preset: Preset; depth: number } | null>(null);
@@ -116,9 +118,10 @@ export default function App() {
   if (shownPly !== ply) {
     setShownPly(ply);
     setPreviewPly(null);
+    setArrowKind("best");
   }
 
-  const analysis = useMemo(() => (game && evals ? classifyGame(game, evals) : null), [game, evals]);
+  const analysis = useMemo(() => (game && evals ? classifyGame(game, evals, book) : null), [game, evals, book]);
   const summary = useMemo(() => (game && analysis ? summarise(game, analysis) : null), [game, analysis]);
 
   const current = ply > 0 && analysis ? analysis[ply - 1] : null;
@@ -182,7 +185,7 @@ export default function App() {
         </div>
       ) : (
         <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-          <div className="space-y-3 lg:w-[calc(min(calc(100dvh-14rem),52vw)+2.25rem)]">
+          <div className="space-y-3 lg:w-[calc(min(calc(100dvh-18.5rem),52vw)+2.25rem)]">
             <PlayerBar
               name={playerName(topColor)}
               rating={playerRating(game, topColor)}
@@ -196,8 +199,8 @@ export default function App() {
                   game={game}
                   ply={ply}
                   flipped={flipped}
-                  bestUci={bestUci}
-                  threatUci={threatUci}
+                  bestUci={arrowKind === "best" ? bestUci : null}
+                  threatUci={arrowKind === "threat" ? threatUci : null}
                   preview={previewing ? preview : null}
                   badgeClass={current?.cls ?? null}
                 />
@@ -258,9 +261,15 @@ export default function App() {
                   <span>{explanation.headline}</span>
                 </p>
                 {explanation.threat && (
-                  <p className="text-red-400">
+                  <button
+                    type="button"
+                    onClick={() => setArrowKind("threat")}
+                    title="Show this arrow on the board"
+                    className={`block text-left text-red-400 hover:underline ${arrowKind === "threat" ? "underline" : ""}`}
+                  >
                     {t.threatens} <span className="font-mono">{explanation.threat.san}</span>
-                  </p>
+                    {arrowKind === "threat" && <span className="text-xs text-zinc-500"> · arrow on the board</span>}
+                  </button>
                 )}
                 {explanation.lines.map((l, k) => (
                   <p key={k} className="text-zinc-300">
@@ -269,10 +278,16 @@ export default function App() {
                 ))}
                 {explanation.best && (
                   <div className="space-y-1 border-t border-zinc-800 pt-2">
-                    <p className="text-emerald-300">
+                    <button
+                      type="button"
+                      onClick={() => setArrowKind("best")}
+                      title="Show this arrow on the board"
+                      className={`block text-left text-emerald-300 hover:underline ${arrowKind === "best" ? "underline" : ""}`}
+                    >
                       {t.bestMove}: <span className="font-mono">{explanation.best.san}</span>
                       {explanation.best.description ? ` — it ${explanation.best.description}` : ""}
-                    </p>
+                      {arrowKind === "best" && <span className="text-xs text-zinc-500"> · arrow on the board</span>}
+                    </button>
                     {explanation.best.why.map((w, k) => (
                       <p key={k} className="text-zinc-300">
                         {w}

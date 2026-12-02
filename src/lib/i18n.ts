@@ -91,10 +91,14 @@ export const t = {
 } as const;
 
 export const classLabel: Record<MoveClass, string> = {
-  brilliant: "Great",
+  brilliant: "Brilliant",
+  great: "Great",
   best: "Best",
-  good: "Excellent",
-  inaccuracy: "Mistake",
-  mistake: "Miss",
+  excellent: "Excellent",
+  good: "Good",
+  book: "Book",
+  inaccuracy: "Inaccuracy",
+  mistake: "Mistake",
+  miss: "Miss",
   blunder: "Blunder",
 };
