@@ -143,6 +143,8 @@ export default function App() {
 
   // Best move for the side to move in the displayed position.
   const bestUci = explanation?.best && evals ? (evals[ply - 1]?.bestUci ?? null) : null;
+  // Opponent's threatened reply after the move just played, if it wasn't the best move.
+  const threatUci = explanation?.threat?.uci ?? null;
 
   return (
     <main className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-col gap-4 p-4 lg:h-dvh lg:overflow-hidden">
@@ -179,6 +181,7 @@ export default function App() {
                   ply={ply}
                   flipped={flipped}
                   bestUci={bestUci}
+                  threatUci={threatUci}
                   preview={previewing ? preview : null}
                   badgeClass={current?.cls ?? null}
                 />
@@ -229,6 +232,11 @@ export default function App() {
                   <ClassBadge cls={current.cls} />
                   <span>{explanation.headline}</span>
                 </p>
+                {explanation.threat && (
+                  <p className="text-red-400">
+                    {t.threatens} <span className="font-mono">{explanation.threat.san}</span>
+                  </p>
+                )}
                 {explanation.lines.map((l, k) => (
                   <p key={k} className="text-zinc-300">
                     {l}

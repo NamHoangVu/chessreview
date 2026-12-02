@@ -29,12 +29,12 @@ export default function SummaryPanel({ game, summary, opening }: Props) {
           <span className="font-medium">{opening.name}</span> <span className="text-zinc-500">({opening.eco})</span>
         </p>
       )}
-      <table className="w-full text-sm">
+      <table className="w-full table-fixed text-sm">
         <thead>
           <tr className="text-zinc-400">
             <th className="text-left font-normal" />
-            <th className="max-w-[8rem] truncate px-2 text-right font-medium text-zinc-200">{name("w")}</th>
-            <th className="max-w-[8rem] truncate px-2 text-right font-medium text-zinc-200">{name("b")}</th>
+            <th className="w-1/3 truncate px-2 text-right font-medium text-zinc-200">{name("w")}</th>
+            <th className="w-1/3 truncate px-2 text-right font-medium text-zinc-200">{name("b")}</th>
           </tr>
         </thead>
         <tbody>

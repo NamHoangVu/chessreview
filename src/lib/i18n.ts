@@ -37,6 +37,7 @@ export const t = {
     "Played like is a rough estimate from the average centipawn loss per move. It is not an official rating and can be off by several hundred points, especially in short games.",
   moves: "Moves",
   bestMove: "Best move",
+  threatens: "Threat:",
   playBest: "Play best move",
   backToGame: "Back to the game",
   previewNote: "Showing the best move instead of the one played. Press → or ← to return to the game.",
@@ -90,10 +91,10 @@ export const t = {
 } as const;
 
 export const classLabel: Record<MoveClass, string> = {
-  brilliant: "Brilliant",
+  brilliant: "Great",
   best: "Best",
-  good: "Good",
-  inaccuracy: "Inaccuracy",
-  mistake: "Mistake",
+  good: "Excellent",
+  inaccuracy: "Mistake",
+  mistake: "Miss",
   blunder: "Blunder",
 };

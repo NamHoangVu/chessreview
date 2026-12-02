@@ -23,6 +23,11 @@ export interface Explanation {
     /** Best line as numbered SAN, e.g. "12. Nf3 Nc6 13. Bb5". */
     line: string;
   };
+  /** The opponent's best reply to the move just played, shown when it was not the best move. */
+  threat?: {
+    uci: string;
+    san: string;
+  };
 }
 
 const NAME: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
@@ -343,7 +348,11 @@ export function explainMove(
     };
   }
 
-  return { headline, lines, best };
+  // The opponent's best reply to the move played, shown as a threat on the board whenever the
+  // move was not the engine's top choice (so there is something concrete to watch out for).
+  const threat = hadBetter && reply ? { uci: after.bestUci!, san: reply.move.san } : undefined;
+
+  return { headline, lines, best, threat };
 }
 
 interface WhyArgs {

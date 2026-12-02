@@ -3,12 +3,12 @@ import { classLabel } from "@/lib/i18n";
 
 /** Original badge set: colour + glyph per class (not derived from any other site's icons). */
 export const classStyle: Record<MoveClass, { color: string; glyph: string }> = {
-  brilliant: { color: "#22d3ee", glyph: "✦" },
-  best: { color: "#22c55e", glyph: "◆" },
-  good: { color: "#84cc16", glyph: "✓" },
-  inaccuracy: { color: "#eab308", glyph: "~" },
-  mistake: { color: "#f97316", glyph: "✕" },
-  blunder: { color: "#ef4444", glyph: "‼" },
+  brilliant: { color: "#3b82f6", glyph: "!" },
+  best: { color: "#22c55e", glyph: "★" },
+  good: { color: "#22c55e", glyph: "✓" },
+  inaccuracy: { color: "#f59e0b", glyph: "?" },
+  mistake: { color: "#ef4444", glyph: "✕" },
+  blunder: { color: "#b91c1c", glyph: "??" },
 };
 
 export default function ClassBadge({ cls, size = 18 }: { cls: MoveClass; size?: number }) {
@@ -18,7 +18,7 @@ export default function ClassBadge({ cls, size = 18 }: { cls: MoveClass; size?: 
       title={classLabel[cls]}
       aria-label={classLabel[cls]}
       className="inline-flex shrink-0 items-center justify-center rounded-full font-bold leading-none text-black"
-      style={{ backgroundColor: s.color, width: size, height: size, fontSize: size * 0.62 }}
+      style={{ backgroundColor: s.color, width: size, height: size, fontSize: size * (s.glyph.length > 1 ? 0.44 : 0.62) }}
     >
       {s.glyph}
     </span>

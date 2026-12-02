@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Chess } from "chess.js";
 import { Chessboard } from "react-chessboard";
+import type { PieceDropHandlerArgs } from "react-chessboard";
 import type { MoveClass, ParsedGame } from "@/types";
 import { classLabel } from "@/lib/i18n";
 import { classStyle } from "./ClassBadge";
@@ -22,6 +24,8 @@ interface Props {
   ply: number;
   flipped: boolean;
   bestUci?: string | null;
+  /** Opponent's threatened reply to the move just played; shown as a red arrow. */
+  threatUci?: string | null;
   preview?: BestMovePreview | null;
   /** Class of the move that was just played; shown as a badge on the square the piece moved to. */
   badgeClass?: MoveClass | null;
@@ -52,7 +56,7 @@ function SquareBadge({ square, cls, flipped }: { square: string; cls: MoveClass;
         top: `${row * 12.5}%`,
         width: "5.2cqw",
         height: "5.2cqw",
-        fontSize: "3.2cqw",
+        fontSize: s.glyph.length > 1 ? "2.3cqw" : "3.2cqw",
         transform: "translate(-72%, -28%)",
         backgroundColor: s.color,
         boxShadow: "0 1px 4px rgba(0,0,0,0.6), 0 0 0 0.35cqw rgba(0,0,0,0.25)",
@@ -63,7 +67,7 @@ function SquareBadge({ square, cls, flipped }: { square: string; cls: MoveClass;
   );
 }
 
-export default function ReviewBoard({ game, ply, flipped, bestUci, preview, badgeClass }: Props) {
+export default function ReviewBoard({ game, ply, flipped, bestUci, threatUci, preview, badgeClass }: Props) {
   // A preview first takes the played move back, then plays the best move, so the piece visibly moves.
   const [stage, setStage] = useState<"before" | "after">("before");
   const previewKey = preview ? `${preview.fenBefore}|${preview.uci}` : null;
@@ -76,6 +80,18 @@ export default function ReviewBoard({ game, ply, flipped, bestUci, preview, badg
     };
   }, [previewKey]);
 
+  // Freely moving pieces around on the current position, like chess.com's analysis board.
+  // Any navigation (a different ply, or starting/leaving a best-move preview) drops it and
+  // goes back to the real game. Reset during render (not an effect) so it takes effect in the
+  // same render as the navigation, with no stale frame in between.
+  const [sandboxFen, setSandboxFen] = useState<string | null>(null);
+  const sandboxKey = `${ply}|${previewKey}`;
+  const [shownSandboxKey, setShownSandboxKey] = useState(sandboxKey);
+  if (shownSandboxKey !== sandboxKey) {
+    setShownSandboxKey(sandboxKey);
+    setSandboxFen(null);
+  }
+
   let fen = ply === 0 ? game.startFen : game.moves[ply - 1].fenAfter;
   let last: string | null = ply > 0 ? game.moves[ply - 1].uci : null;
   let badge: { square: string; cls: MoveClass } | null =
@@ -87,22 +103,45 @@ export default function ReviewBoard({ game, ply, flipped, bestUci, preview, badg
     badge = stage === "after" ? { square: preview.uci.slice(2, 4), cls: "best" } : null;
   }
 
+  const sandboxing = sandboxFen !== null;
+  if (sandboxing) {
+    fen = sandboxFen;
+    last = null;
+    badge = null;
+  }
+
   const squareStyles: Record<string, React.CSSProperties> = {};
   if (last) {
     squareStyles[last.slice(0, 2)] = HIGHLIGHT;
     squareStyles[last.slice(2, 4)] = HIGHLIGHT;
   }
 
+  // Like chess.com: only one arrow at a time. The opponent's threat takes priority over the
+  // "you should have played this instead" arrow, since it's the more urgent thing to see.
+  // Neither applies once the user has moved a piece themselves.
   const arrows =
-    !preview && bestUci && bestUci.length >= 4
-      ? [
-          {
-            startSquare: bestUci.slice(0, 2),
-            endSquare: bestUci.slice(2, 4),
-            color: "rgba(34, 197, 94, 0.85)",
-          },
-        ]
-      : [];
+    sandboxing
+      ? []
+      : threatUci && threatUci.length >= 4
+        ? [{ startSquare: threatUci.slice(0, 2), endSquare: threatUci.slice(2, 4), color: "rgba(239, 68, 68, 0.85)" }]
+        : bestUci && bestUci.length >= 4
+          ? [{ startSquare: bestUci.slice(0, 2), endSquare: bestUci.slice(2, 4), color: "rgba(34, 197, 94, 0.85)" }]
+          : [];
+
+  // Lets the user drag pieces around freely to explore, the same as the real game's move rules
+  // (chess.js still enforces whose turn it is, legal moves, etc). Promotions always go to a queen.
+  function onPieceDrop({ sourceSquare, targetSquare }: PieceDropHandlerArgs): boolean {
+    if (preview || !targetSquare) return false;
+    try {
+      const chess = new Chess(fen);
+      const move = chess.move({ from: sourceSquare, to: targetSquare, promotion: "q" });
+      if (!move) return false;
+      setSandboxFen(chess.fen());
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   return (
     <div className="relative mx-auto w-full max-w-[640px] lg:max-w-none" style={{ containerType: "inline-size" }}>
@@ -111,7 +150,8 @@ export default function ReviewBoard({ game, ply, flipped, bestUci, preview, badg
           id: "review-board",
           position: fen,
           boardOrientation: flipped ? "black" : "white",
-          allowDragging: false,
+          allowDragging: !preview,
+          onPieceDrop,
           squareStyles,
           arrows,
           allowDrawingArrows: false,
@@ -120,6 +160,17 @@ export default function ReviewBoard({ game, ply, flipped, bestUci, preview, badg
         }}
       />
       {badge && <SquareBadge square={badge.square} cls={badge.cls} flipped={flipped} />}
+      {sandboxing && (
+        <p className="flex items-center justify-center gap-2 pt-1 text-center text-xs text-zinc-500">
+          Exploring — use ← / → or select a move to return to the game.
+          <button
+            className="rounded bg-zinc-800 px-2 py-0.5 font-medium text-zinc-200 hover:bg-zinc-700"
+            onClick={() => setSandboxFen(null)}
+          >
+            Return to game
+          </button>
+        </p>
+      )}
     </div>
   );
 }
