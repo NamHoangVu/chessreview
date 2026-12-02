@@ -8,12 +8,13 @@ import EvalBar from "./EvalBar";
 import EvalGraph from "./EvalGraph";
 import MoveList from "./MoveList";
 import SummaryPanel, { playerRating } from "./SummaryPanel";
+import PlayerBar from "./PlayerBar";
 import ClassBadge from "./ClassBadge";
 import { parsePgn } from "@/lib/pgn";
 import { analyseGame } from "@/lib/analysis";
 import { classifyGame, summarise } from "@/lib/classify";
 import { findBookNames, findOpening } from "@/lib/openings";
-import { explainMove } from "@/lib/explain";
+import { capturedPieces, explainMove, material } from "@/lib/explain";
 import { t } from "@/lib/i18n";
 import { PRESETS, resolveLevel, type Level, type Preset } from "@/lib/depth";
 import type { Color, ParsedGame, PositionEval } from "@/types";
@@ -146,6 +147,21 @@ export default function App() {
   // Opponent's threatened reply after the move just played, if it wasn't the best move.
   const threatUci = explanation?.threat?.uci ?? null;
 
+  // Material lead (in pawns), positive = White ahead, for the player bars above/below the board.
+  const fenNow = game
+    ? previewing && preview
+      ? preview.fenAfter
+      : ply === 0
+        ? game.startFen
+        : game.moves[ply - 1].fenAfter
+    : null;
+  const matDiff = fenNow ? material(fenNow, "w") : 0;
+  const playerName = (c: Color) => (game ? (game.headers[c === "w" ? "White" : "Black"] ?? (c === "w" ? t.white : t.black)) : "");
+  const topColor: Color = flipped ? "w" : "b";
+  const bottomColor: Color = flipped ? "b" : "w";
+  const advantage = (c: Color) => Math.max(0, c === "w" ? matDiff : -matDiff);
+  const captured = (c: Color) => (fenNow ? capturedPieces(fenNow, c) : []);
+
   return (
     <main className="mx-auto flex w-full min-w-0 max-w-[1500px] flex-col gap-4 p-4 lg:h-dvh lg:overflow-hidden">
       <header className="flex shrink-0 items-start justify-between gap-4">
@@ -167,12 +183,12 @@ export default function App() {
       ) : (
         <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
           <div className="space-y-3 lg:w-[calc(min(calc(100dvh-14rem),52vw)+2.25rem)]">
-            <p className="text-center text-sm text-zinc-300">
-              {game.headers.White ?? t.white}
-              {playerRating(game, "w") ? ` (${playerRating(game, "w")})` : ""} {t.vs} {game.headers.Black ?? t.black}
-              {playerRating(game, "b") ? ` (${playerRating(game, "b")})` : ""}
-              {game.headers.Result ? ` · ${game.headers.Result}` : ""}
-            </p>
+            <PlayerBar
+              name={playerName(topColor)}
+              rating={playerRating(game, topColor)}
+              advantage={advantage(topColor)}
+              captured={captured(topColor)}
+            />
             <div className="flex gap-2">
               <EvalBar evalNow={barEval} flipped={flipped} />
               <div className="min-w-0 flex-1">
@@ -187,6 +203,12 @@ export default function App() {
                 />
               </div>
             </div>
+            <PlayerBar
+              name={playerName(bottomColor)}
+              rating={playerRating(game, bottomColor)}
+              advantage={advantage(bottomColor)}
+              captured={captured(bottomColor)}
+            />
             {/* Fixed layout: the buttons stay in the same place whatever the move, so they can be clicked quickly. */}
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -222,7 +244,10 @@ export default function App() {
                 </span>
               )}
             </div>
-            <p className="text-center text-xs text-zinc-500">{t.hintKeys}</p>
+            <p className="text-center text-xs text-zinc-500">
+              {t.hintKeys}
+              {game.headers.Result ? ` · ${game.headers.Result}` : ""}
+            </p>
           </div>
 
           <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">

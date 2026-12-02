@@ -34,7 +34,7 @@ const NAME: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
 /** Material (pawn units) from `color`'s point of view. */
-function material(fen: string, color: "w" | "b"): number {
+export function material(fen: string, color: "w" | "b"): number {
   let total = 0;
   for (const row of new Chess(fen).board())
     for (const sq of row) if (sq) total += (sq.color === color ? 1 : -1) * VALUE[sq.type];
@@ -103,6 +103,23 @@ const PIECE_ORDER = ["q", "r", "b", "n", "p"];
 function pieceCounts(chess: Chess, color: "w" | "b"): Record<string, number> {
   const out: Record<string, number> = { q: 0, r: 0, b: 0, n: 0, p: 0 };
   for (const row of chess.board()) for (const sq of row) if (sq && sq.color === color && sq.type !== "k") out[sq.type]++;
+  return out;
+}
+
+const INITIAL_COUNTS: Record<string, number> = { q: 1, r: 2, b: 2, n: 2, p: 8 };
+
+/**
+ * Enemy pieces `color` has captured, as a flat list ordered by value (queen first), for showing
+ * as little captured-piece icons next to a player's name — like chess.com's board headers.
+ */
+export function capturedPieces(fen: string, color: "w" | "b"): { type: string; color: "w" | "b" }[] {
+  const enemy = color === "w" ? "b" : "w";
+  const counts = pieceCounts(new Chess(fen), enemy);
+  const out: { type: string; color: "w" | "b" }[] = [];
+  for (const t of PIECE_ORDER) {
+    const missing = (INITIAL_COUNTS[t] ?? 0) - (counts[t] ?? 0);
+    for (let i = 0; i < missing; i++) out.push({ type: t, color: enemy });
+  }
   return out;
 }
 
