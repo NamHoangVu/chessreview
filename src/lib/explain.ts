@@ -9,13 +9,37 @@ import { classLabel } from "@/lib/i18n";
  * No server or AI service is involved.
  */
 
+/** What kind of mistake a bad move was (used by the coach to count and rank mistakes). */
+export type ErrorKind =
+  | "allows-mate"
+  | "hangs-piece"
+  | "loses-material"
+  | "line-loss"
+  | "trade-behind"
+  | "ignored-threat"
+  | "misses-mate"
+  | "misses-capture"
+  | "allows-check"
+  | "allows-promotion"
+  | "other";
+
 export interface Explanation {
   headline: string;
+  /** Set for Inaccuracy, Mistake, Miss and Blunder: the most concrete reason found. */
+  kind?: ErrorKind;
+  /** Short plain-language explanation for beginners. The technical version is in `lines` and `best.why`. */
+  simple: string[];
+  /** A one-sentence lesson for this kind of mistake. */
+  tip?: string;
   /** Reasons, one sentence each. */
   lines: string[];
   /** The engine's best move in the position before this move. */
   best?: {
     san: string;
+    /** The move in everyday words, e.g. "knight takes the pawn on f7". */
+    words: string;
+    /** Why it is better, in everyday words (may be empty). */
+    simpleWhy: string;
     /** What the move does, e.g. "captures the knight on f7" (may be empty). */
     description: string;
     /** Why this is the best move, one sentence each. */
@@ -27,6 +51,8 @@ export interface Explanation {
   threat?: {
     uci: string;
     san: string;
+    /** The move in everyday words. */
+    words: string;
   };
 }
 
@@ -195,27 +221,132 @@ function lineOutcome(fenAfter: string, pv: string[], color: "w" | "b") {
  * Explains a bad move from how the engine's line continues (used when there is no simpler reason):
  * either the mover loses material along the way, or trades pieces while already behind.
  */
-function lineReason(fenAfter: string, pv: string[], color: "w" | "b", side: string): string | null {
+function lineReason(fenAfter: string, pv: string[], color: "w" | "b", side: string): { text: string; kind: "line-loss" | "trade-behind" } | null {
   const o = lineOutcome(fenAfter, pv, color);
   if (!o) return null;
   const lostNet = o.balanceEnd - o.balanceStart;
-  if (lostNet <= -2) {
+  if (lostNet <= -1) {
     const gained = listPieces(o.enemyLost);
-    return (
-      "In the engine's line (" + o.line + "), " + side + " loses " + listPieces(o.moverLost) +
-      (gained === "nothing" ? "." : " and only wins " + gained + ".")
-    );
+    return {
+      kind: "line-loss",
+      text:
+        "In the engine's line (" + o.line + "), " + side + " loses " + listPieces(o.moverLost) +
+        (gained === "nothing" ? "." : " and only wins " + gained + "."),
+    };
   }
   if (o.balanceEnd <= -2 && o.traded) {
     const each = listPieces(o.tradedEach);
-    return (
-      (each === "nothing" ? "It trades pieces" : "It trades off " + each + " on each side") + " while " + side +
-      " is already behind in material. In the engine's line (" + o.line + "), " + side +
-      " is left with " + listPieces(o.moverEnd) + " against " + listPieces(o.enemyEnd) + "."
-    );
+    return {
+      kind: "trade-behind",
+      text:
+        (each === "nothing" ? "It trades pieces" : "It trades off " + each + " on each side") + " while " + side +
+        " is already behind in material. In the engine's line (" + o.line + "), " + side +
+        " is left with " + listPieces(o.moverEnd) + " against " + listPieces(o.enemyEnd) + ".",
+    };
   }
   return null;
 }
+
+/**
+ * The first thing the side that moves first in `pv` attacks along its own moves, for example
+ * "d4 attacks the bishop on c5 (which is undefended) and the knight on e5". Empty if nothing is attacked.
+ */
+function firstAttackIdea(fen: string, pv: string[], color: "w" | "b", firstIndex: number): string {
+  const sim = new Chess(fen);
+  let firstCheck = "";
+  for (let j = 0; j < Math.min(pv.length, 5); j++) {
+    const before = sim.fen();
+    let mv: Move;
+    try {
+      mv = sim.move({ from: pv[j].slice(0, 2), to: pv[j].slice(2, 4), promotion: pv[j][4] });
+    } catch {
+      break;
+    }
+    if (j % 2 !== 0) continue; // only the moves of the side that starts the line
+    const attack = featuresOf(mv, sim, before, color, firstIndex + j).find((x) => x.tag.startsWith("attack:"));
+    if (attack) return `${mv.san} ${attack.text.replace(/^It /, "")}`;
+    if (!firstCheck && mv.san.endsWith("+")) firstCheck = `${mv.san} gives check.`;
+  }
+  return firstCheck;
+}
+
+/**
+ * The engine's main line after the played move (the opponent moves first), with the first thing the opponent
+ * attacks in it. Used when no simpler reason was found, so the explanation shows what the engine expects.
+ */
+function mainLineText(fenAfter: string, pv: string[], opponent: "w" | "b", firstIndex: number): string | null {
+  if (pv.length < 2) return null;
+  const line = pvToSan(fenAfter, pv.slice(0, 6));
+  if (!line) return null;
+  const idea = firstAttackIdea(fenAfter, pv, opponent, firstIndex);
+  return `The engine's main line is ${line}.${idea ? ` In it, ${idea}` : ""}`;
+}
+
+/** First letter in upper case. */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A move in plain words, e.g. "pawn to b8, becoming a queen (check)" or "knight takes the pawn on f7". */
+function moveInWords(m: Move): string {
+  if (m.isKingsideCastle()) return "castles short";
+  if (m.isQueensideCastle()) return "castles long";
+  let s = m.captured ? `${NAME[m.piece]} takes the ${NAME[m.captured]} on ${m.to}` : `${NAME[m.piece]} to ${m.to}`;
+  if (m.promotion) s += `, becoming a ${NAME[m.promotion]}`;
+  if (m.san.endsWith("#")) s += " (checkmate)";
+  else if (m.san.endsWith("+")) s += " (check)";
+  return s;
+}
+
+/** How to refer to the player who made the move and to their opponent, seen from `viewer` (the user's side). */
+function whoIs(color: "w" | "b", viewer?: "w" | "b") {
+  if (!viewer) {
+    const me = color === "w" ? "White" : "Black";
+    const op = color === "w" ? "Black" : "White";
+    return { subj: me, poss: "the", opp: op, oppPoss: `${op}'s`, be: "is", oppWas: "was" };
+  }
+  return color === viewer
+    ? { subj: "You", poss: "your", opp: "your opponent", oppPoss: "your opponent's", be: "are", oppWas: "was" }
+    : { subj: "Your opponent", poss: "their", opp: "you", oppPoss: "your", be: "is", oppWas: "were" };
+}
+
+/** Everyday wording for the technical sentences, used in the short explanation. */
+function plain(text: string): string {
+  return text
+    .replace(/^It starts a forced checkmate in (\d+)\./, "It leads to checkmate in $1 moves.")
+    .replace(/^In the engine's line it wins material: about (\d+) points? up once the exchanges are over\./, "It wins material (about $1 points).")
+    .replace(/^It gives up about (\d+) points? of material on purpose\..*$/, "It gives up material on purpose for a strong attack.")
+    .replace(/, which was under attack/g, ", which was being attacked")
+    .replace(/, which had no protection/g, ", which nothing protected")
+    .replace(/\(which is undefended\)/g, "(nothing protects it)")
+    .replace(/\bdefends the\b/g, "protects the")
+    .replace(/^It develops the (\w+), bringing another piece into the game\./, "It brings the $1 into the game.")
+    .replace(/^It opens up the (\w+) on (\w\d), which gets more room to move\./, "It frees the $1 on $2 so it can move more.")
+    .replace(/^It takes a central square with a pawn, which gives the pieces more room\./, "It puts a pawn in the center, which gives the pieces room.")
+    .replace(/, so the opponent has to respond to the threat\./, ", so the opponent has to react.");
+}
+
+/** The reasons for the best move that make sense to a beginner, in everyday wording (at most two). */
+function simpleWhyOf(why: string[]): string {
+  const keep = why.filter((w) =>
+    /^(It starts a forced checkmate|It delivers checkmate|In the engine's line it wins material|It gives up about|It gives check|It attacks|It defends|It moves the|It captures the|It deals with|Castling|It develops|It takes a central|It opens up)/.test(w),
+  );
+  return keep.slice(0, 2).map(plain).join(" ");
+}
+
+/** One short lesson per kind of mistake. */
+const TIPS: Record<ErrorKind | "missed-chance", string> = {
+  "allows-mate": "Before every move, look at your king: can your opponent give check, and where could you go?",
+  "hangs-piece": "Before you let go of a piece, ask: can my opponent take it for free?",
+  "loses-material": "Look at every capture your opponent has after your move.",
+  "line-loss": "Look one move further: after your move and their best reply, are you still safe?",
+  "trade-behind": "When you are behind in material, avoid trading pieces.",
+  "ignored-threat": "First ask: what is my opponent threatening right now?",
+  "misses-mate": "When your opponent slips, look for checks first. One of them might be checkmate.",
+  "misses-capture": "Look for free pieces: is something of your opponent's unprotected?",
+  "allows-check": "Check what checks your opponent has before you move.",
+  "allows-promotion": "Watch pawns that are close to the last row. Stop them early, or you face a new queen.",
+  other: "Before each move, check what changed on the board and what your opponent wants.",
+  "missed-chance": "When your opponent makes a mistake, slow down and look for checks and captures first.",
+};
 
 /** Classes where the move was at least nearly as good as the engine's choice. */
 const GOOD_CLASSES = new Set<MoveClass>(["brilliant", "great", "best", "excellent", "good", "book"]);
@@ -226,6 +357,8 @@ export function explainMove(
   analysis: MoveAnalysis[],
   book: (string | null)[] | null,
   i: number,
+  /** The user's side; if given, the short explanation says "you" and "your opponent" instead of White and Black. */
+  viewer?: "w" | "b",
 ): Explanation {
   const m = game.moves[i];
   const a = analysis[i];
@@ -252,6 +385,7 @@ export function explainMove(
   const bestPlay = before.bestUci && before.bestUci !== m.uci ? playUci(m.fenBefore, before.bestUci) : null;
 
   const headline = `${m.san} — ${classLabel[a.cls]}`;
+  let kind: ErrorKind | undefined;
 
   if (GOOD_CLASSES.has(a.cls)) {
     const bookName = book?.[i + 1];
@@ -302,6 +436,7 @@ export function explainMove(
     }
   } else {
     // inaccuracy / mistake / miss / blunder: find the most concrete reason.
+    kind = "other";
     if (a.cls === "miss" && prev) {
       lines.push(`${m.color === "w" ? "Black" : "White"}'s last move (${prev.san}) was a mistake, but this move does not take advantage of it.`);
     }
@@ -310,21 +445,47 @@ export function explainMove(
     // taken and then recaptured, which is a trade and not a loss).
     const lo = lineOutcome(m.fenAfter, after.pv ?? [], m.color);
     const lineLoss = lo ? lo.balanceEnd - lo.balanceStart : null;
-    const confirmed = lineLoss === null || lineLoss <= -2;
-    const lostPoints = lineLoss !== null ? Math.abs(Math.min(lineLoss, matDelta)) : Math.abs(matDelta);
+    // If the engine's line is too short to show how an exchange ends, check by hand whether the mover can simply
+    // recapture on that square (then the capture is a trade, not a loss).
+    const canRecapture = !!reply && reply.chess.moves({ verbose: true }).some((mv) => mv.to === reply.move.to && !!mv.captured);
+    const exchangeLoss = reply && canRecapture ? matDelta + VALUE[reply.move.piece] : matDelta;
+    const confirmed = lineLoss !== null ? lineLoss <= -2 : exchangeLoss <= -2;
+    const lostPoints = lineLoss !== null ? Math.abs(Math.min(lineLoss, matDelta)) : Math.abs(exchangeLoss);
     if (after.mate !== null && sign * after.mate < 0 && after.mate !== 0) {
+      kind = "allows-mate";
       lines.push(`It allows a forced checkmate in ${Math.abs(after.mate)}${sanReply ? `, starting with ${sanReply}` : ""}.`);
     } else if (reply && reply.move.captured && reply.move.to === played.to && VALUE[reply.move.captured] >= 3 && matDelta <= -2 && confirmed) {
+      kind = "hangs-piece";
       lines.push(
         `It leaves the ${NAME[reply.move.captured]} on ${played.to} hanging: ${sanReply} wins it and ${side} cannot get it back, about ${plural(lostPoints, "point")} of material lost.`,
       );
     } else if (reply && reply.move.captured && matDelta <= -2 && confirmed) {
+      kind = "loses-material";
       lines.push(`It lets the opponent win the ${NAME[reply.move.captured]} on ${reply.move.to} with ${sanReply}, losing ${plural(lostPoints, "point")} of material.`);
+    } else if (
+      reply &&
+      reply.move.captured &&
+      reply.move.to === played.to &&
+      canRecapture &&
+      !lo && // with a long enough engine line the richer explanation further down is used instead
+      material(m.fenAfter, m.color) <= -2
+    ) {
+      // The moved piece is protected, so the capture is a trade. Offering trades while behind helps the opponent.
+      kind = "trade-behind";
+      lines.push(
+        `It offers a trade on ${played.to} (${sanReply}) while ${side} is ${plural(-material(m.fenAfter, m.color), "point")} behind in material, which mostly helps the opponent.`,
+      );
     } else if (before.mate !== null && sign * before.mate > 0) {
+      kind = "misses-mate";
       lines.push(`It misses a forced checkmate in ${Math.abs(before.mate)}.`);
     } else if (bestPlay && bestPlay.move.captured && VALUE[bestPlay.move.captured] >= 3 && !played.captured) {
+      kind = "misses-capture";
       lines.push(`It misses the chance to win the ${NAME[bestPlay.move.captured]} on ${bestPlay.move.to}.`);
+    } else if (reply && reply.move.promotion) {
+      kind = "allows-promotion";
+      lines.push(`It allows ${sanReply}: a pawn reaches the last row and becomes a ${NAME[reply.move.promotion]}.`);
     } else if (reply && sanReply?.endsWith("+")) {
+      kind = "allows-check";
       lines.push(`It allows ${sanReply}, which gives check and seizes the initiative.`);
     } else {
       // No tactic found: say what the opponent's best answer does instead.
@@ -336,9 +497,15 @@ export function explainMove(
           .slice(0, 2);
         if (ideas.length > 0) replyText = `${enemySide}'s best reply is ${reply.move.san}. ${ideas.map((f) => f.text).join(" ")}`;
       }
+      const ignored = ignoredThreat(m.fenBefore, m.fenAfter, played, m.color);
+      const viaLine = ignored ? null : lineReason(m.fenAfter, after.pv ?? [], m.color, side);
+      if (ignored) kind = "ignored-threat";
+      else if (viaLine) kind = viaLine.kind;
+      const viaMain = ignored || viaLine ? null : mainLineText(m.fenAfter, after.pv ?? [], other(m.color), i + 1);
       lines.push(
-        ignoredThreat(m.fenBefore, m.fenAfter, played, m.color) ??
-          lineReason(m.fenAfter, after.pv ?? [], m.color, side) ??
+        ignored?.text ??
+          viaLine?.text ??
+          viaMain ??
           replyText ??
           "There is no single tactic behind this; the move simply lets the opponent improve their position more than necessary.",
       );
@@ -373,14 +540,96 @@ export function explainMove(
         winLoss: a.winLoss,
       }),
       line: pvToSan(m.fenBefore, before.pv ?? []),
+      words: moveInWords(bestMove.move),
+      simpleWhy: "",
     };
+    best.simpleWhy = simpleWhyOf(best.why);
   }
 
   // The opponent's best reply to the move played, shown as a threat on the board whenever the
   // move was not the engine's top choice (so there is something concrete to watch out for).
-  const threat = hadBetter && reply ? { uci: after.bestUci!, san: reply.move.san } : undefined;
+  const threat = hadBetter && reply ? { uci: after.bestUci!, san: reply.move.san, words: moveInWords(reply.move) } : undefined;
 
-  return { headline, lines, best, threat };
+  // ---- Short explanation in everyday language (the technical one stays in `lines` and `best.why`) ----
+  const who = whoIs(m.color, viewer);
+  const simple: string[] = [];
+  let tip: string | undefined;
+  if (GOOD_CLASSES.has(a.cls)) {
+    if (a.cls === "brilliant") simple.push("A brilliant move: a piece is given up on purpose, and it pays off.");
+    else if (a.cls === "great") simple.push("Almost the only good move here. Most other moves would have been much worse.");
+    else if (a.cls === "book" && book?.[i + 1]) simple.push(`A well-known opening move (${book[i + 1]}).`);
+    if (m.san.endsWith("#")) simple.push("Checkmate!");
+    else if (after.mate !== null && sign * after.mate > 0) simple.push(`This leads to checkmate in ${Math.abs(after.mate)} moves.`);
+    for (const f of featuresOf(played, new Chess(m.fenAfter), m.fenBefore, m.color, i).filter((x) => x.tag !== "check").slice(0, 2))
+      simple.push(plain(f.text));
+    if (!m.san.endsWith("#")) {
+      if (standBefore === standAfter)
+        simple.push(
+          standAfter === "roughly equal"
+            ? "The position stays about equal."
+            : standAfter === "worse" || standAfter === "losing"
+              ? `${who.subj} ${who.be} still behind, but this was the best defence.`
+              : `${who.subj} kept ${who.poss} advantage.`,
+        );
+      else if (moverAfter > moverBefore) simple.push(`${cap(who.poss)} position got better.`);
+      else simple.push("This limited the damage.");
+    }
+  } else {
+    const rw = reply ? moveInWords(reply.move) : "";
+    if (a.cls === "miss" && prev) simple.push(`${cap(who.opp)} made a mistake on the last move, but this move did not take advantage of it.`);
+    switch (kind) {
+      case "allows-mate":
+        simple.push(reply ? `${who.subj} walked into checkmate: ${who.opp} can play ${rw}.` : `${who.subj} allowed a forced checkmate.`);
+        break;
+      case "hangs-piece":
+        if (reply?.move.captured) simple.push(`${who.subj} left ${who.poss} ${NAME[reply.move.captured]} on ${played.to} where it can simply be taken (${rw}).`);
+        break;
+      case "loses-material":
+        if (reply?.move.captured) simple.push(`${cap(who.opp)} can win ${who.poss} ${NAME[reply.move.captured]} on ${reply.move.to}: ${rw}.`);
+        break;
+      case "misses-mate":
+        simple.push(`${who.subj} missed a checkmate in ${Math.abs(before.mate ?? 0)}.`);
+        break;
+      case "misses-capture":
+        if (bestPlay?.move.captured) simple.push(`${who.subj} missed a chance to win the ${NAME[bestPlay.move.captured]} on ${bestPlay.move.to}.`);
+        break;
+      case "allows-promotion":
+        if (reply?.move.promotion) simple.push(`${cap(who.opp)} can turn a pawn into a ${NAME[reply.move.promotion]}: ${rw}.`);
+        break;
+      case "allows-check":
+        simple.push(`${cap(who.opp)} can give check: ${rw}.`);
+        break;
+      case "ignored-threat": {
+        const ig = ignoredThreat(m.fenBefore, m.fenAfter, played, m.color);
+        if (ig)
+          simple.push(
+            `${cap(who.opp)} ${who.oppWas} threatening ${who.poss} ${NAME[ig.threat.piece]} on ${ig.threat.sq} (with the ${NAME[ig.threat.attacker]} on ${ig.threat.attackerSq}), and this move did not deal with it.`,
+          );
+        break;
+      }
+      case "trade-behind":
+        simple.push(`${who.subj} traded pieces while behind in material, which helps ${who.opp}.`);
+        break;
+      case "line-loss": {
+        const o = lineOutcome(m.fenAfter, after.pv ?? [], m.color);
+        if (o) {
+          const back = listPieces(o.enemyLost);
+          simple.push(`After this move, the best play for ${who.opp} wins material: ${listPieces(o.moverLost)} lost${back === "nothing" ? "" : `, only ${back} won back`}.`);
+        }
+        break;
+      }
+      default: {
+        if (reply) {
+          const idea = firstAttackIdea(m.fenAfter, after.pv ?? [], other(m.color), i + 1);
+          simple.push(`${cap(who.oppPoss)} best reply: ${rw}.${idea ? ` Later, ${plain(idea)}` : ""}`);
+        }
+      }
+    }
+    if (simple.length === 0) simple.push(`This move gave ${who.opp} an easier game.`);
+    tip = TIPS[a.cls === "miss" ? "missed-chance" : (kind ?? "other")];
+  }
+
+  return { headline, lines, best, threat, kind, simple, tip };
 }
 
 interface WhyArgs {
@@ -467,13 +716,16 @@ const mobility = (chess: Chess, square: string): number => {
  * If the move left a threat against one of the mover's pieces unanswered, describe it
  * ("It does not deal with the threat against the bishop on c4 ..."). Null if there was none.
  */
-function ignoredThreat(fenBefore: string, fenAfter: string, move: Move, color: "w" | "b"): string | null {
+function ignoredThreat(fenBefore: string, fenAfter: string, move: Move, color: "w" | "b"): { text: string; threat: Threat } | null {
   const t0 = threatsAgainst(new Chess(fenBefore), color);
   const t1 = threatsAgainst(new Chess(fenAfter), color);
   for (const t of t0) {
     if (t.sq === move.from) continue; // that piece moved
     if (t1.some((x) => x.sq === t.sq))
-      return `It does not deal with the threat against the ${NAME[t.piece]} on ${t.sq}: it is still attacked by the ${NAME[t.attacker]} on ${t.attackerSq}.`;
+      return {
+        threat: t,
+        text: `It does not deal with the threat against the ${NAME[t.piece]} on ${t.sq}: it is still attacked by the ${NAME[t.attacker]} on ${t.attackerSq}.`,
+      };
   }
   return null;
 }
@@ -648,8 +900,13 @@ function whyBest(a: WhyArgs): string[] {
   for (const f of bestF) if (!playedTags.has(f.tag)) reasons.push(f.text);
   const shared = bestF.filter((f) => playedTags.has(f.tag));
 
+  // Nothing concrete found so far: describe what the best line itself does, if it attacks something.
+  const lineIdea = reasons.length === 0 ? firstAttackIdea(a.fenBefore, a.pv, a.color, a.index) : "";
   if (reasons.length === 0) {
-    if (shared.length > 0) {
+    if (lineIdea) {
+      const both = shared.length > 0 ? "Both moves " + shared.map((f) => f.both).join(" and ") + ". " : "";
+      reasons.push(both + "The engine prefers " + move.san + " for what it leads to. In its line, " + lineIdea);
+    } else if (shared.length > 0) {
       const both = "Both moves " + shared.map((f) => f.both).join(" and ") + ". ";
       reasons.push(
         a.winLoss < 5

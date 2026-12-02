@@ -5,6 +5,7 @@ import { t } from "@/lib/i18n";
 import { ChessComError, fetchRecentGames, type ChessComGame } from "@/lib/chesscom";
 import GameList from "./GameList";
 import PlayerProfile from "./PlayerProfile";
+import Coach from "./Coach";
 import LevelPicker from "./LevelPicker";
 import type { Level } from "@/lib/depth";
 import type { Color } from "@/types";
@@ -14,7 +15,7 @@ const STORAGE_KEY = "chess-analysis.username";
 
 interface Props {
   /** Called with the chosen game's PGN and the side the user played (so it can be shown at the bottom). */
-  onPgn: (pgn: string, side?: Color, rating?: number) => void;
+  onPgn: (pgn: string, side?: Color, rating?: number, startPly?: number) => void;
   error?: string | null;
   level: Level;
   onLevel: (l: Level) => void;
@@ -27,7 +28,7 @@ export default function GameInput({ onPgn, error, level, onLevel }: Props) {
   const [games, setGames] = useState<ChessComGame[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"games" | "profile">("games");
+  const [tab, setTab] = useState<"games" | "profile" | "coach">("games");
 
   /** `remembered` = reloading the saved user, so stay "logged in" even if the fetch fails. */
   async function loadGames(name: string, remembered = false, fresh = false) {
@@ -90,19 +91,21 @@ export default function GameInput({ onPgn, error, level, onLevel }: Props) {
             </span>
           </div>
           <div className="flex gap-1 border-b border-zinc-800 text-sm">
-            {(["games", "profile"] as const).map((k) => (
+            {(["games", "profile", "coach"] as const).map((k) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => setTab(k)}
                 className={`-mb-px border-b-2 px-3 py-1.5 ${tab === k ? "border-emerald-500 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}
               >
-                {k === "games" ? t.tabGames : t.tabProfile}
+                {k === "games" ? t.tabGames : k === "profile" ? t.tabProfile : t.tabCoach}
               </button>
             ))}
           </div>
           {tab === "profile" ? (
             <PlayerProfile username={savedUser} />
+          ) : tab === "coach" ? (
+            <Coach username={savedUser} onOpen={(pgn, side, rating, ply) => onPgn(pgn, side, rating, ply)} />
           ) : (
             <>
               {(fetchError || error) && <p className="text-sm text-red-400">{fetchError ?? error}</p>}

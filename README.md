@@ -19,8 +19,17 @@ Not affiliated with or endorsed by Chess.com.
   rating-dependent), so the special classes are approximations and numbers will differ somewhat. The badges are
   simple text symbols.
 - For mistakes the explanation says what was lost: a piece left hanging, a trade made while behind in material, or what the opponent's best reply does. It follows the engine's line, so a protected piece that is simply traded is not reported as lost.
+- Beginner-friendly by default: each move gets a short explanation in everyday language (moves written out in words, e.g.
+  "pawn to b8, becoming a queen (check)", "you" and "your opponent" when the game is yours, and a one-line tip). The technical
+  part (evaluation numbers, the engine's line) is hidden behind "Show details".
 - Explanations are specific to the position: they say which piece a move defends, which threat it answers or ignores, what it attacks and which line it opens, based on who attacks and defends what before and after the move.
 - A written explanation for every move (why it was good or bad: hung pieces, allowed or missed mates, material won, book moves), generated locally from the engine evaluation and chess rules; no AI service involved
+- Coach tab: pick a time control (Rapid by default, so very fast games do not distort the picture; the latest 100 games are available) and analyse your last 5, 10 or 20 games of that kind (fast level, depth 14, about 8 s per game, in your browser) and looks for
+  patterns in your mistakes: the kinds of mistakes that cost the most winning chances (pieces left hanging, threats ignored,
+  checkmate allowed, trades made while behind, chances to punish missed, quiet slips), how you do in the opening, middlegame
+  and endgame, and habits such as errors under time pressure (from the PGN clock times), a second mistake right after a first,
+  and winning positions that were not converted. Each leak has a tip and examples you can open on the board. With only a few
+  games the patterns can be coincidence, so the tab says so.
 - Player profile tab: all-time games and record per time control, current and best rating, results over the last ~300 games (as White / Black), most played openings with win rates, how games were won or lost, rating trend and a few takeaways. Everything is computed in your browser from public Chess.com data.
 - "Play best move" button: for any move where a better one existed (Good, Inaccuracy, Mistake, Miss, Blunder), one click takes the move back and plays the best move so you can see it; arrow keys return to the real game. The best line is shown as text too.
 - Ratings: each player's rating (from the PGN) next to their name, plus a rough "Played like" estimate from average centipawn loss (elo = 3100 * exp(-0.01 * ACPL)). The estimate is an uncalibrated rule of thumb, not an official rating.

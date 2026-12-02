@@ -63,6 +63,7 @@ export const t = {
   engineError: "The engine could not be started.",
   tabGames: "Games",
   tabProfile: "Player profile",
+  tabCoach: "Coach",
   profile: {
     loading: "Loading player profile …",
     noData: "Not enough data.",

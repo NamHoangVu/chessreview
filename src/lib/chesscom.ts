@@ -28,21 +28,25 @@ export class ChessComError extends Error {
 }
 
 /** `fresh` skips every cache (browser, our server, CDN) – used by the Refresh button. */
-export async function fetchRecentGames(username: string, fresh = false): Promise<ChessComGame[]> {
+export async function fetchRecentGames(username: string, fresh = false, limit = 20): Promise<ChessComGame[]> {
   const user = username.trim().toLowerCase();
-  const hit = cache.get(user);
+  const key = limit === 20 ? user : `${user}|${limit}`;
+  const hit = cache.get(key);
   if (!fresh && hit && Date.now() - hit.at < TTL_MS) return hit.games;
 
   const wait = lastRequest + MIN_GAP_MS - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastRequest = Date.now();
 
-  const res = await fetch(`/api/chesscom?user=${encodeURIComponent(user)}${fresh ? "&fresh=1" : ""}`, fresh ? { cache: "no-store" } : undefined);
+  const res = await fetch(
+    `/api/chesscom?user=${encodeURIComponent(user)}${limit !== 20 ? `&limit=${limit}` : ""}${fresh ? "&fresh=1" : ""}`,
+    fresh ? { cache: "no-store" } : undefined,
+  );
   if (res.status === 404) throw new ChessComError("not_found");
   if (res.status === 400) throw new ChessComError("bad_username");
   if (!res.ok) throw new ChessComError("upstream");
   const data = (await res.json()) as { games: ChessComGame[] };
-  cache.set(user, { at: Date.now(), games: data.games });
+  cache.set(key, { at: Date.now(), games: data.games });
   return data.games;
 }
 

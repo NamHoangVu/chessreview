@@ -35,8 +35,10 @@ export default function App() {
   const [flipped, setFlipped] = useState(false);
   /** Ply for which "play the best move" is active; any navigation returns to the real game. */
   const [previewPly, setPreviewPly] = useState<number | null>(null);
-  /** Which arrow the board shows. Only one at a time: the better move (green) or the opponent's threat (red). */
-  const [arrowKind, setArrowKind] = useState<"best" | "threat">("best");
+  /** Set when the user clicks "Threat" or "Best move" in the card; otherwise the default for the move is used. */
+  const [arrowOverride, setArrowOverride] = useState<"best" | "threat" | null>(null);
+  /** Whether the technical part of the explanation (numbers, engine line) is open. */
+  const [showDetails, setShowDetails] = useState(false);
   const [level, setLevel] = useState<Level>("auto");
   /** Depth and preset actually used for the current game (Auto resolves per game). */
   const [used, setUsed] = useState<{ preset: Preset; depth: number } | null>(null);
@@ -67,7 +69,7 @@ export default function App() {
   );
 
   const loadPgn = useCallback(
-    (pgn: string, side: Color = "w", rating?: number) => {
+    (pgn: string, side: Color = "w", rating?: number, startPly = 0) => {
       let g: ParsedGame;
       try {
         g = parsePgn(pgn);
@@ -77,7 +79,7 @@ export default function App() {
       }
       setGame(g);
       setOpening(null);
-      setPly(0);
+      setPly(Math.max(0, Math.min(startPly, g.moves.length)));
       // Put the user's own side at the bottom of the board.
       setFlipped(side === "b");
       const chosen = resolveLevel(level, rating);
@@ -118,7 +120,7 @@ export default function App() {
   if (shownPly !== ply) {
     setShownPly(ply);
     setPreviewPly(null);
-    setArrowKind("best");
+    setArrowOverride(null);
   }
 
   const analysis = useMemo(() => (game && evals ? classifyGame(game, evals, book) : null), [game, evals, book]);
@@ -126,8 +128,8 @@ export default function App() {
 
   const current = ply > 0 && analysis ? analysis[ply - 1] : null;
   const explanation = useMemo(
-    () => (game && evals && analysis && ply > 0 ? explainMove(game, evals, analysis, book, ply - 1) : null),
-    [game, evals, analysis, book, ply],
+    () => (game && evals && analysis && ply > 0 ? explainMove(game, evals, analysis, book, ply - 1, flipped ? "b" : "w") : null),
+    [game, evals, analysis, book, ply, flipped],
   );
   const preview = useMemo<BestMovePreview | null>(() => {
     if (previewPly === null || !game || !evals || previewPly < 1) return null;
@@ -149,6 +151,10 @@ export default function App() {
   const bestUci = explanation?.best && evals ? (evals[ply - 1]?.bestUci ?? null) : null;
   // Opponent's threatened reply after the move just played, if it wasn't the best move.
   const threatUci = explanation?.threat?.uci ?? null;
+  // Only one arrow at a time. After a Mistake or Blunder the most useful thing to see is what the opponent now threatens (red);
+  // for smaller slips and for a Miss it is the move that should have been played (green). A click in the card overrides this.
+  const arrowKind: "best" | "threat" =
+    arrowOverride ?? (explanation?.threat && (current?.cls === "mistake" || current?.cls === "blunder") ? "threat" : "best");
 
   // Material lead (in pawns), positive = White ahead, for the player bars above/below the board.
   const fenNow = game
@@ -263,16 +269,16 @@ export default function App() {
                 {explanation.threat && (
                   <button
                     type="button"
-                    onClick={() => setArrowKind("threat")}
+                    onClick={() => setArrowOverride("threat")}
                     title="Show this arrow on the board"
                     className={`block text-left text-red-400 hover:underline ${arrowKind === "threat" ? "underline" : ""}`}
                   >
-                    {t.threatens} <span className="font-mono">{explanation.threat.san}</span>
+                    {t.threatens} {explanation.threat.words} <span className="font-mono text-xs">({explanation.threat.san})</span>
                     {arrowKind === "threat" && <span className="text-xs text-zinc-500"> · arrow on the board</span>}
                   </button>
                 )}
-                {explanation.lines.map((l, k) => (
-                  <p key={k} className="text-zinc-300">
+                {explanation.simple.map((l, k) => (
+                  <p key={k} className="text-zinc-200">
                     {l}
                   </p>
                 ))}
@@ -280,22 +286,41 @@ export default function App() {
                   <div className="space-y-1 border-t border-zinc-800 pt-2">
                     <button
                       type="button"
-                      onClick={() => setArrowKind("best")}
+                      onClick={() => setArrowOverride("best")}
                       title="Show this arrow on the board"
                       className={`block text-left text-emerald-300 hover:underline ${arrowKind === "best" ? "underline" : ""}`}
                     >
-                      {t.bestMove}: <span className="font-mono">{explanation.best.san}</span>
-                      {explanation.best.description ? ` — it ${explanation.best.description}` : ""}
+                      {t.bestMove}: {explanation.best.words} <span className="font-mono text-xs">({explanation.best.san})</span>
                       {arrowKind === "best" && <span className="text-xs text-zinc-500"> · arrow on the board</span>}
                     </button>
-                    {explanation.best.why.map((w, k) => (
-                      <p key={k} className="text-zinc-300">
-                        {w}
-                      </p>
-                    ))}
+                    {explanation.best.simpleWhy && <p className="text-zinc-200">{explanation.best.simpleWhy}</p>}
                     {previewing && <p className="text-xs text-zinc-400">{t.previewNote}</p>}
-                    {explanation.best.line && (
-                      <p className="font-mono text-xs text-zinc-400">
+                  </div>
+                )}
+                {explanation.tip && (
+                  <p className="rounded bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300">
+                    <span className="font-semibold text-amber-300">Tip: </span>
+                    {explanation.tip}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowDetails((v) => !v)}
+                  aria-expanded={showDetails}
+                  className="text-xs text-zinc-400 underline hover:text-zinc-200"
+                >
+                  {showDetails ? "Hide details" : "Show details"}
+                </button>
+                {showDetails && (
+                  <div className="space-y-1.5 border-t border-zinc-800 pt-2 text-zinc-400">
+                    {explanation.lines.map((l, k) => (
+                      <p key={k}>{l}</p>
+                    ))}
+                    {explanation.best?.why.map((w, k) => (
+                      <p key={`w${k}`}>{w}</p>
+                    ))}
+                    {explanation.best?.line && (
+                      <p className="font-mono text-xs">
                         {t.bestLine}: {explanation.best.line}
                       </p>
                     )}
