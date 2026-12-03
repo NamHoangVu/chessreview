@@ -32,6 +32,12 @@ interface Props {
 }
 
 const HIGHLIGHT = { backgroundColor: "rgba(250, 204, 21, 0.35)" };
+
+/** #rrggbb -> rgba(...) with the given opacity. */
+function withAlpha(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
 const PREVIEW_DELAY_MS = 450;
 const FILES = "abcdefgh";
 
@@ -111,9 +117,12 @@ export default function ReviewBoard({ game, ply, flipped, bestUci, threatUci, pr
   }
 
   const squareStyles: Record<string, React.CSSProperties> = {};
+  // The squares the piece moved from and to are tinted in the colour of the move's class
+  // (green for good moves, yellow/orange for slips, red for blunders); the target square is stronger.
   if (last) {
-    squareStyles[last.slice(0, 2)] = HIGHLIGHT;
-    squareStyles[last.slice(2, 4)] = HIGHLIGHT;
+    const tint = badge ? classStyle[badge.cls].color : null;
+    squareStyles[last.slice(0, 2)] = tint ? { backgroundColor: withAlpha(tint, 0.38) } : HIGHLIGHT;
+    squareStyles[last.slice(2, 4)] = tint ? { backgroundColor: withAlpha(tint, 0.62) } : HIGHLIGHT;
   }
 
   // The parent decides which arrow to show, one at a time so they never overlap:

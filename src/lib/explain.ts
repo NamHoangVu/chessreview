@@ -29,6 +29,10 @@ export interface Explanation {
   kind?: ErrorKind;
   /** Short plain-language explanation for beginners. The technical version is in `lines` and `best.why`. */
   simple: string[];
+  /** Heading for the speech bubble, e.g. "Bc5 is an inaccuracy". */
+  title: string;
+  /** The friendly message in the speech bubble: a short lead-in followed by the first plain-language sentences. */
+  message: string;
   /** A one-sentence lesson for this kind of mistake. */
   tip?: string;
   /** Reasons, one sentence each. */
@@ -348,6 +352,48 @@ const TIPS: Record<ErrorKind | "missed-chance", string> = {
   "missed-chance": "When your opponent makes a mistake, slow down and look for checks and captures first.",
 };
 
+/** "<san> is ..." for the heading of the speech bubble. */
+const CLASS_PHRASE: Record<MoveClass, string> = {
+  brilliant: "a brilliant move",
+  great: "a great move",
+  best: "the best move",
+  excellent: "an excellent move",
+  good: "a good move",
+  book: "a book move",
+  inaccuracy: "an inaccuracy",
+  mistake: "a mistake",
+  miss: "a miss",
+  blunder: "a blunder",
+};
+
+/** First words of the message when the move was the user's own. */
+const LEAD_MINE: Record<MoveClass, string> = {
+  brilliant: "Brilliant!",
+  great: "Great find!",
+  best: "Spot on.",
+  excellent: "Very good.",
+  good: "Good move.",
+  book: "A standard opening move.",
+  inaccuracy: "Not the most accurate.",
+  mistake: "That is a mistake.",
+  miss: "You missed a chance.",
+  blunder: "Ouch, that is a blunder.",
+};
+
+/** First words of the message when the move was the opponent's. */
+const LEAD_OPPONENT: Record<MoveClass, string> = {
+  brilliant: "Your opponent found a brilliant idea.",
+  great: "Your opponent found a strong move.",
+  best: "Your opponent played the best move.",
+  excellent: "A very good move by your opponent.",
+  good: "A decent move by your opponent.",
+  book: "A standard opening move.",
+  inaccuracy: "Your opponent slipped a little.",
+  mistake: "Your opponent made a mistake.",
+  miss: "Your opponent missed something.",
+  blunder: "Your opponent blundered!",
+};
+
 /** Classes where the move was at least nearly as good as the engine's choice. */
 const GOOD_CLASSES = new Set<MoveClass>(["brilliant", "great", "best", "excellent", "good", "book"]);
 
@@ -557,7 +603,7 @@ export function explainMove(
   if (GOOD_CLASSES.has(a.cls)) {
     if (a.cls === "brilliant") simple.push("A brilliant move: a piece is given up on purpose, and it pays off.");
     else if (a.cls === "great") simple.push("Almost the only good move here. Most other moves would have been much worse.");
-    else if (a.cls === "book" && book?.[i + 1]) simple.push(`A well-known opening move (${book[i + 1]}).`);
+    else if (a.cls === "book" && book?.[i + 1]) simple.push(`This opening is called the ${book[i + 1]}.`);
     if (m.san.endsWith("#")) simple.push("Checkmate!");
     else if (after.mate !== null && sign * after.mate > 0) simple.push(`This leads to checkmate in ${Math.abs(after.mate)} moves.`);
     for (const f of featuresOf(played, new Chess(m.fenAfter), m.fenBefore, m.color, i).filter((x) => x.tag !== "check").slice(0, 2))
@@ -582,7 +628,14 @@ export function explainMove(
         simple.push(reply ? `${who.subj} walked into checkmate: ${who.opp} can play ${rw}.` : `${who.subj} allowed a forced checkmate.`);
         break;
       case "hangs-piece":
-        if (reply?.move.captured) simple.push(`${who.subj} left ${who.poss} ${NAME[reply.move.captured]} on ${played.to} where it can simply be taken (${rw}).`);
+        if (reply?.move.captured) {
+          const what = NAME[reply.move.captured];
+          simple.push(
+            viewer && m.color !== viewer
+              ? `Your opponent left their ${what} on ${played.to} hanging. It is free for you: ${rw}.`
+              : `${who.subj} left ${who.poss} ${what} on ${played.to} where it can simply be taken (${rw}).`,
+          );
+        }
         break;
       case "loses-material":
         if (reply?.move.captured) simple.push(`${cap(who.opp)} can win ${who.poss} ${NAME[reply.move.captured]} on ${reply.move.to}: ${rw}.`);
@@ -629,7 +682,14 @@ export function explainMove(
     tip = TIPS[a.cls === "miss" ? "missed-chance" : (kind ?? "other")];
   }
 
-  return { headline, lines, best, threat, kind, simple, tip };
+  const mine = !viewer || m.color === viewer;
+  const title = `${m.san} is ${CLASS_PHRASE[a.cls]}`;
+  // The lead-in already says "Your opponent ...", so the first sentence after it says "They ...".
+  const body = simple.slice(0, 3);
+  if (!mine && body[0]) body[0] = body[0].replace(/^Your opponent /, "They ");
+  const message = `${(mine ? LEAD_MINE : LEAD_OPPONENT)[a.cls]} ${body.join(" ")}`.trim();
+
+  return { headline, lines, best, threat, kind, simple, tip, title, message };
 }
 
 interface WhyArgs {

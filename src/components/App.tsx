@@ -262,10 +262,21 @@ export default function App() {
           <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
             {current && explanation && (
               <div className="space-y-2 rounded-lg border border-zinc-800 p-3 text-sm">
-                <p className="flex items-center gap-2 font-medium">
-                  <ClassBadge cls={current.cls} />
-                  <span>{explanation.headline}</span>
-                </p>
+                <div className="flex gap-3">
+                  <div aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-xl">
+                    ♞
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1.5 rounded-xl rounded-tl-none bg-zinc-800/80 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="flex min-w-0 items-center gap-2 font-semibold">
+                        <ClassBadge cls={current.cls} />
+                        <span className="truncate">{explanation.title}</span>
+                      </p>
+                      {evals && <span className="shrink-0 rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-xs text-zinc-200">{formatEval(evals[ply])}</span>}
+                    </div>
+                    <p className="text-zinc-200">{explanation.message}</p>
+                  </div>
+                </div>
                 {explanation.threat && (
                   <button
                     type="button"
@@ -277,13 +288,8 @@ export default function App() {
                     {arrowKind === "threat" && <span className="text-xs text-zinc-500"> · arrow on the board</span>}
                   </button>
                 )}
-                {explanation.simple.map((l, k) => (
-                  <p key={k} className="text-zinc-200">
-                    {l}
-                  </p>
-                ))}
                 {explanation.best && (
-                  <div className="space-y-1 border-t border-zinc-800 pt-2">
+                  <div className="space-y-1">
                     <button
                       type="button"
                       onClick={() => setArrowOverride("best")}
