@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import GameInput from "./GameInput";
+import GameInput, { type Tab } from "./GameInput";
 import ReviewBoard, { type BestMovePreview } from "./ReviewBoard";
 import EvalBar from "./EvalBar";
 import EvalGraph from "./EvalGraph";
@@ -33,6 +33,13 @@ export default function App() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [ply, setPly] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  /** What the main area shows: the tabs (games, profile, coach) or the game that is being analysed. */
+  const [view, setView] = useState<"browse" | "review">("browse");
+  const [tab, setTab] = useState<Tab>("games");
+  /** Tabs opened at least once; they stay mounted afterwards so their results are not lost when switching. */
+  const [visited, setVisited] = useState<Tab[]>(["games"]);
+  /** The logged-in Chess.com user, if any. */
+  const [user, setUser] = useState<string | null>(null);
   /** Ply for which "play the best move" is active; any navigation returns to the real game. */
   const [previewPly, setPreviewPly] = useState<number | null>(null);
   /** Set when the user clicks "Threat" or "Best move" in the card; otherwise the default for the move is used. */
@@ -78,6 +85,7 @@ export default function App() {
         return;
       }
       setGame(g);
+      setView("review");
       setOpening(null);
       setPly(Math.max(0, Math.min(startPly, g.moves.length)));
       // Put the user's own side at the bottom of the board.
@@ -92,6 +100,7 @@ export default function App() {
   const reset = useCallback(() => {
     abortRef.current?.abort();
     setGame(null);
+    setView("browse");
     setEvals(null);
     setProgress(null);
     setError(null);
@@ -99,8 +108,27 @@ export default function App() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  const handleUser = useCallback(
+    (u: string | null) => {
+      setUser(u);
+      if (!u) {
+        // Logged out: forget the open game and the tabs that were opened.
+        reset();
+        setTab("games");
+        setVisited(["games"]);
+      }
+    },
+    [reset],
+  );
+
+  const showTab = (k: Tab) => {
+    setTab(k);
+    setView("browse");
+    setVisited((v) => (v.includes(k) ? v : [...v, k]));
+  };
+
   useEffect(() => {
-    if (!game) return;
+    if (!game || view !== "review") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && ["TEXTAREA", "INPUT"].includes(e.target.tagName)) return;
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") setPreviewPly(null);
@@ -113,7 +141,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [game]);
+  }, [game, view]);
 
   // Adjust state during render: when the displayed ply changes, drop any best-move preview.
   const [shownPly, setShownPly] = useState(ply);
@@ -176,22 +204,53 @@ export default function App() {
       <header className="flex shrink-0 items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">{t.appName}</h1>
-          <p className={`text-sm text-zinc-400 ${game ? "lg:hidden" : ""}`}>{t.tagline}</p>
+          <p className={`text-sm text-zinc-400 ${view === "review" ? "lg:hidden" : ""}`}>{t.tagline}</p>
         </div>
-        {game && (
-          <button className="shrink-0 rounded bg-zinc-800 px-3 py-1 text-sm hover:bg-zinc-700" onClick={reset}>
-            {t.newGame}
-          </button>
-        )}
       </header>
 
-      {!game ? (
-        <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          <GameInput onPgn={loadPgn} error={error} level={level} onLevel={setLevel} />
-        </div>
-      ) : (
+      {user && (
+        <nav aria-label="Main" className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 text-sm">
+          <div className="flex gap-1 overflow-x-auto overflow-y-hidden">
+            {(
+              [
+                ["games", t.tabGames],
+                ["profile", t.tabProfile],
+                ["coach", t.tabCoach],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => showTab(k)}
+                className={`whitespace-nowrap border-b-2 px-3 py-1.5 ${
+                  view === "browse" && tab === k ? "border-emerald-500 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            {game && (
+              <button
+                type="button"
+                onClick={() => setView("review")}
+                className={`whitespace-nowrap border-b-2 px-3 py-1.5 ${
+                  view === "review" ? "border-emerald-500 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                {t.tabCurrent}
+              </button>
+            )}
+          </div>
+          <span className="hidden shrink-0 text-xs text-zinc-500 sm:inline">{user}</span>
+        </nav>
+      )}
+
+      <div className={view === "review" && game ? "hidden" : "lg:min-h-0 lg:flex-1 lg:overflow-y-auto"}>
+        <GameInput onPgn={loadPgn} error={error} level={level} onLevel={setLevel} tab={tab} visited={visited} onUser={handleUser} />
+      </div>
+      {game && view === "review" && (
         <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-          <div className="space-y-3 lg:w-[calc(min(calc(100dvh-18.5rem),52vw)+2.25rem)]">
+          <div className="space-y-3 lg:w-[calc(min(calc(100dvh-21rem),52vw)+2.25rem)]">
             <PlayerBar
               name={playerName(topColor)}
               rating={playerRating(game, topColor)}
@@ -261,7 +320,7 @@ export default function App() {
 
           <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
             {current && explanation && (
-              <div className="space-y-2 rounded-lg border border-zinc-800 p-3 text-sm">
+              <div className="h-72 space-y-2 overflow-y-auto rounded-lg border border-zinc-800 p-3 text-sm">
                 <div className="flex gap-3">
                   <div aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-xl">
                     ♞
@@ -332,6 +391,13 @@ export default function App() {
                     )}
                   </div>
                 )}
+              </div>
+            )}
+            {!(current && explanation) && (
+              <div className="flex h-72 items-center justify-center rounded-lg border border-dashed border-zinc-800 p-3 text-center text-sm text-zinc-500">
+                {evals
+                  ? "Press → (or click a move) to step through the game. Every move gets a short explanation here."
+                  : "The explanation for each move appears here when the analysis is done."}
               </div>
             )}
             {progress && (

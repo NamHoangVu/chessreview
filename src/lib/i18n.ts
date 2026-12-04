@@ -64,6 +64,7 @@ export const t = {
   tabGames: "Games",
   tabProfile: "Player profile",
   tabCoach: "Coach",
+  tabCurrent: "Current game",
   profile: {
     loading: "Loading player profile …",
     noData: "Not enough data.",

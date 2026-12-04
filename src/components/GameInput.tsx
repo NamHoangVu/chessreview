@@ -13,7 +13,15 @@ import type { Color } from "@/types";
 /** The username is remembered only in this browser; nothing is sent to or stored on a server. */
 const STORAGE_KEY = "chess-analysis.username";
 
+export type Tab = "games" | "profile" | "coach";
+
 interface Props {
+  /** Which tab is showing (the tab bar itself lives in App, so it is available while a game is open too). */
+  tab: Tab;
+  /** Tabs that have been opened at least once; these stay mounted (hidden) so their results are kept. */
+  visited: Tab[];
+  /** Tells App who is logged in (null after logging out). */
+  onUser: (user: string | null) => void;
   /** Called with the chosen game's PGN and the side the user played (so it can be shown at the bottom). */
   onPgn: (pgn: string, side?: Color, rating?: number, startPly?: number) => void;
   error?: string | null;
@@ -21,14 +29,13 @@ interface Props {
   onLevel: (l: Level) => void;
 }
 
-export default function GameInput({ onPgn, error, level, onLevel }: Props) {
+export default function GameInput({ onPgn, error, level, onLevel, tab, visited, onUser }: Props) {
   const [username, setUsername] = useState("");
   /** The remembered ("logged in") user, if any. */
   const [savedUser, setSavedUser] = useState<string | null>(null);
   const [games, setGames] = useState<ChessComGame[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"games" | "profile" | "coach">("games");
 
   /** `remembered` = reloading the saved user, so stay "logged in" even if the fetch fails. */
   async function loadGames(name: string, remembered = false, fresh = false) {
@@ -57,18 +64,21 @@ export default function GameInput({ onPgn, error, level, onLevel }: Props) {
     if (saved) void loadGames(saved, true);
   }, []);
 
+  useEffect(() => {
+    onUser(savedUser);
+  }, [savedUser, onUser]);
+
   function logOut() {
     localStorage.removeItem(STORAGE_KEY);
     setSavedUser(null);
     setGames(null);
     setUsername("");
     setFetchError(null);
-    setTab("games");
   }
 
   return (
     <div className="space-y-6">
-      <LevelPicker level={level} onLevel={onLevel} />
+      {(!savedUser || tab === "games") && <LevelPicker level={level} onLevel={onLevel} />}
 
       {savedUser ? (
         <div className="space-y-3">
@@ -90,37 +100,25 @@ export default function GameInput({ onPgn, error, level, onLevel }: Props) {
               </button>
             </span>
           </div>
-          <div className="flex gap-1 border-b border-zinc-800 text-sm">
-            {(["games", "profile", "coach"] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setTab(k)}
-                className={`-mb-px border-b-2 px-3 py-1.5 ${tab === k ? "border-emerald-500 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}
-              >
-                {k === "games" ? t.tabGames : k === "profile" ? t.tabProfile : t.tabCoach}
-              </button>
-            ))}
+          <div className={tab === "profile" ? "" : "hidden"}>{visited.includes("profile") && <PlayerProfile username={savedUser} />}</div>
+          <div className={tab === "coach" ? "" : "hidden"}>
+            {visited.includes("coach") && (
+              <Coach username={savedUser} onOpen={(pgn, side, rating, ply) => onPgn(pgn, side, rating, ply)} />
+            )}
           </div>
-          {tab === "profile" ? (
-            <PlayerProfile username={savedUser} />
-          ) : tab === "coach" ? (
-            <Coach username={savedUser} onOpen={(pgn, side, rating, ply) => onPgn(pgn, side, rating, ply)} />
-          ) : (
-            <>
-              {(fetchError || error) && <p className="text-sm text-red-400">{fetchError ?? error}</p>}
-              {games && (
-                <GameList
-                  games={games}
-                  username={savedUser}
-                  onPick={(g) => {
-                    const asWhite = g.white.username.toLowerCase() === savedUser;
-                    onPgn(g.pgn, asWhite ? "w" : "b", (asWhite ? g.white : g.black).rating);
-                  }}
-                />
-              )}
-            </>
-          )}
+          <div className={tab === "games" ? "space-y-3" : "hidden"}>
+            {(fetchError || error) && <p className="text-sm text-red-400">{fetchError ?? error}</p>}
+            {games && (
+              <GameList
+                games={games}
+                username={savedUser}
+                onPick={(g) => {
+                  const asWhite = g.white.username.toLowerCase() === savedUser;
+                  onPgn(g.pgn, asWhite ? "w" : "b", (asWhite ? g.white : g.black).rating);
+                }}
+              />
+            )}
+          </div>
         </div>
       ) : (
         <form

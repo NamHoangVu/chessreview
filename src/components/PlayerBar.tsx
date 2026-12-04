@@ -1,4 +1,10 @@
-const GLYPH: Record<string, string> = { q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const GLYPH: Record<string, string> = {
+  q: "♛",
+  r: "♜",
+  b: "♝",
+  n: "♞",
+  p: "♟",
+};
 
 /** Player name, rating, captured-piece icons and material lead — shown above/below the board, like chess.com. */
 export default function PlayerBar({
@@ -20,24 +26,34 @@ export default function PlayerBar({
         {name}
         {rating !== null && <span className="text-zinc-500"> ({rating})</span>}
       </p>
-      {captured.length > 0 && (
-        <div className="flex h-4 items-center">
-          {captured.map((c, i) => (
-            <span
-              key={i}
-              className={c.color === "w" ? "text-zinc-100" : "text-zinc-500"}
-              style={{
-                fontSize: "1.15rem",
-                lineHeight: 1,
-                marginLeft: i === 0 || c.type !== captured[i - 1].type ? "0.1rem" : "-0.5rem",
-              }}
-            >
-              {GLYPH[c.type]}
-            </span>
-          ))}
-          {advantage > 0 && <span className="ml-1 font-mono font-medium text-emerald-400">+{advantage}</span>}
-        </div>
-      )}
+      {/* Always rendered with a fixed height so the board does not shift when pieces are captured. */}
+      <div className="flex h-4 items-center">
+        {captured.length > 0 && (
+          <>
+            {captured.map((c, i) => (
+              <span
+                key={i}
+                className={c.color === "w" ? "text-zinc-100" : "text-zinc-500"}
+                style={{
+                  fontSize: "1.15rem",
+                  lineHeight: 1,
+                  marginLeft:
+                    i === 0 || c.type !== captured[i - 1].type
+                      ? "0.1rem"
+                      : "-0.5rem",
+                }}
+              >
+                {GLYPH[c.type]}
+              </span>
+            ))}
+            {advantage > 0 && (
+              <span className="ml-1 font-mono font-medium text-emerald-400">
+                +{advantage}
+              </span>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

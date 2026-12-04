@@ -8,6 +8,8 @@ Not affiliated with or endorsed by Chess.com.
 ## Features
 
 - "Login" without accounts: your Chess.com username is remembered in this browser (localStorage) so your recent games load automatically next time; "Log out" forgets it. Nothing is sent to a server.
+- A tab bar under the title (Games, Player profile, Coach, and Current game while a game is open) is always available, so you can
+  jump straight to the profile or the coach without closing the game; the game and the tabs keep their state while you switch.
 - Input: a Chess.com username (latest games from the public Published-Data API); your own side is shown at the bottom of the board
 - Stockfish 19 (WASM, single-threaded "lite" build) in a Web Worker. Choose Fast (depth 14), Standard (16) or Thorough (18), or leave it on Auto, which picks a level from your rating in each game (under 1000 Fast, 1000-1999 Standard, 2000+ Thorough). Rough times for a 40-move game on a desktop: 5 s, 20 s and 1 min.
 - Move classes modelled on the categories Chess.com describes publicly: Brilliant, Great, Best, Excellent, Good,
