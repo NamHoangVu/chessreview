@@ -49,6 +49,9 @@ export const LOSS_LIMITS = { best: 0.003, excellent: 0.02, good: 0.05, inaccurac
 
 /** A "Great" move: the next-best alternative must be at least this much worse (the move is close to the only good one). */
 const GREAT_GAP = 0.2;
+/** Centipawn drop (about a minor piece / a rook) that downgrades an otherwise "best/excellent" move that was not the engine's choice. */
+const SATURATED_CP_LOSS_GOOD = 300;
+const SATURATED_CP_LOSS_INACCURACY = 700;
 /** The opponent's previous move must have lost at least this much (win% points) for a weak reply to count as a Miss. */
 const MISS_OPPONENT_LOSS = 10;
 
@@ -83,6 +86,13 @@ export function classifyGame(game: ParsedGame, evals: PositionEval[], book: (str
     else if (loss <= LOSS_LIMITS.inaccuracy) cls = "inaccuracy";
     else if (loss <= LOSS_LIMITS.mistake) cls = "mistake";
     else cls = "blunder";
+
+    // When one side is already winning big the win% curve is flat, so a move that throws away a lot of
+    // material (a queen, a rook, ...) can still look "best". Use the raw evaluation drop for that case.
+    if ((cls === "best" || cls === "excellent") && before.bestUci !== move.uci) {
+      if (cpLoss >= SATURATED_CP_LOSS_INACCURACY) cls = "inaccuracy";
+      else if (cpLoss >= SATURATED_CP_LOSS_GOOD) cls = "good";
+    }
 
     // Miss: the opponent erred, we were clearly better, and this move gives much of it back
     // (a blunder that leaves us worse stays a Blunder).

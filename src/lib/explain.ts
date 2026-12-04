@@ -430,6 +430,12 @@ export function explainMove(
   // What the engine would have played instead.
   const bestPlay = before.bestUci && before.bestUci !== m.uci ? playUci(m.fenBefore, before.bestUci) : null;
 
+  // The engine's move would have won a much bigger piece than the move played did.
+  const missedCapture =
+    !!bestPlay?.move.captured &&
+    VALUE[bestPlay.move.captured] >= 3 &&
+    VALUE[bestPlay.move.captured] >= (played.captured ? VALUE[played.captured] : 0) + 3;
+
   const headline = `${m.san} — ${classLabel[a.cls]}`;
   let kind: ErrorKind | undefined;
 
@@ -463,6 +469,10 @@ export function explainMove(
     // What the move concretely does in this position: answers a threat, defends something, opens a line, ...
     const ideas = featuresOf(played, new Chess(m.fenAfter), m.fenBefore, m.color, i).filter((f) => f.tag !== "check");
     for (const f of ideas.slice(0, 3)) lines.push(f.text);
+
+    if (bestPlay && missedCapture && a.cls === "good") {
+      lines.push(`It misses the chance to win the ${NAME[bestPlay.move.captured!]} on ${bestPlay.move.to} with ${bestPlay.move.san}.`);
+    }
 
     // Context from the evaluation.
     if (m.san.endsWith("#")) {
@@ -524,9 +534,9 @@ export function explainMove(
     } else if (before.mate !== null && sign * before.mate > 0) {
       kind = "misses-mate";
       lines.push(`It misses a forced checkmate in ${Math.abs(before.mate)}.`);
-    } else if (bestPlay && bestPlay.move.captured && VALUE[bestPlay.move.captured] >= 3 && !played.captured) {
+    } else if (bestPlay && missedCapture) {
       kind = "misses-capture";
-      lines.push(`It misses the chance to win the ${NAME[bestPlay.move.captured]} on ${bestPlay.move.to}.`);
+      lines.push(`It misses the chance to win the ${NAME[bestPlay.move.captured!]} on ${bestPlay.move.to}.`);
     } else if (reply && reply.move.promotion) {
       kind = "allows-promotion";
       lines.push(`It allows ${sanReply}: a pawn reaches the last row and becomes a ${NAME[reply.move.promotion]}.`);
@@ -608,6 +618,9 @@ export function explainMove(
     else if (after.mate !== null && sign * after.mate > 0) simple.push(`This leads to checkmate in ${Math.abs(after.mate)} moves.`);
     for (const f of featuresOf(played, new Chess(m.fenAfter), m.fenBefore, m.color, i).filter((x) => x.tag !== "check").slice(0, 2))
       simple.push(plain(f.text));
+    if (bestPlay && missedCapture && a.cls === "good") {
+      simple.unshift(`There was something even better: ${moveInWords(bestPlay.move)} would have won the ${NAME[bestPlay.move.captured!]}.`);
+    }
     if (!m.san.endsWith("#")) {
       if (standBefore === standAfter)
         simple.push(
