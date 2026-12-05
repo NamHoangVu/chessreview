@@ -5,6 +5,30 @@ players and the opening name. Analysis happens after the game, not live.
 
 Not affiliated with or endorsed by Chess.com.
 
+![Demo: logging in with a username, opening a game and stepping through the analysis](docs/demo.gif)
+
+*Demo with a public-domain game (Morphy vs. the Duke of Brunswick and Count Isouard, 1858) and made-up player names, not real Chess.com data.*
+
+## What is this?
+
+A tool for learning from your own games. After you have played a game on Chess.com, it tells you which moves were good and
+which were not, and *why*, in plain language. Everything runs in your browser: the engine (Stockfish) analyses the game on your own
+computer, and nothing is saved on a server.
+
+## How it works
+
+1. **Log in with your username.** Type your Chess.com username (no password; it only reads your public games). It is remembered in this browser.
+2. **Pick a depth and a game.** Fast, Standard or Thorough (or Auto, based on your rating), then click one of your recent games.
+3. **Wait a few seconds.** Stockfish analyses every position. A progress bar shows how far it has got.
+4. **Step through the game** with ← → or by clicking a move or the graph. For each move you see:
+   - a badge and coloured squares showing how good it was (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder),
+   - a speech bubble that explains the move in everyday language, with a tip, and technical details behind "Show details",
+   - a red arrow for the opponent's threat after a Mistake or Blunder, or a green arrow for the best move; "Play best move" shows it on the board,
+   - the evaluation bar, the evaluation graph, accuracy for both players, the opening name and a rough "played like" rating.
+5. **Look for patterns.** The *Player profile* tab shows your record, ratings and openings. The *Coach* tab analyses your last games and
+   tells you which kinds of mistakes cost you the most, with examples you can open on the board.
+
+
 ## Features
 
 - "Login" without accounts: your Chess.com username is remembered in this browser (localStorage) so your recent games load automatically next time; "Log out" forgets it. Nothing is sent to a server.
@@ -37,6 +61,7 @@ Not affiliated with or endorsed by Chess.com.
 - Ratings: each player's rating (from the PGN) next to their name, plus a rough "Played like" estimate from average centipawn loss (elo = 3100 * exp(-0.01 * ACPL)). The estimate is an uncalibrated rule of thumb, not an official rating.
 - Why the best move is best: a short text based on the move itself (check, capture, attack, castling, development) and the engine's line (forced mate, material won), plus the evaluation after the best move versus the move played.
 - Accuracy per player (Lichess-style formula), move-type counts, evaluation graph (click to jump)
+- Moves that throw away a lot of material while the position is already winning (for example not taking a free queen) are not rated Best or Excellent: the win-probability curve is flat there, so the raw evaluation drop is used as well (300 centipawns or more = Good, 700 or more = Inaccuracy).
 - A badge on the square each move ended on shows its class (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder).
 - An evaluation bar next to the board shows who is ahead and updates as you step through the game (it flips with the board).
 - Best-move arrow, arrow-key navigation (← → Home End), mobile-friendly dark UI

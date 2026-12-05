@@ -315,7 +315,7 @@ function whoIs(color: "w" | "b", viewer?: "w" | "b") {
 /** Everyday wording for the technical sentences, used in the short explanation. */
 function plain(text: string): string {
   return text
-    .replace(/^It starts a forced checkmate in (\d+)\./, "It leads to checkmate in $1 moves.")
+    .replace(/^It starts a forced checkmate in (\d+)\./, (_m, n) => `It leads to checkmate in ${n} ${n === "1" ? "move" : "moves"}.`)
     .replace(/^In the engine's line it wins material: about (\d+) points? up once the exchanges are over\./, "It wins material (about $1 points).")
     .replace(/^It gives up about (\d+) points? of material on purpose\..*$/, "It gives up material on purpose for a strong attack.")
     .replace(/, which was under attack/g, ", which was being attacked")
@@ -615,7 +615,7 @@ export function explainMove(
     else if (a.cls === "great") simple.push("Almost the only good move here. Most other moves would have been much worse.");
     else if (a.cls === "book" && book?.[i + 1]) simple.push(`This opening is called the ${book[i + 1]}.`);
     if (m.san.endsWith("#")) simple.push("Checkmate!");
-    else if (after.mate !== null && sign * after.mate > 0) simple.push(`This leads to checkmate in ${Math.abs(after.mate)} moves.`);
+    else if (after.mate !== null && sign * after.mate > 0) simple.push(`This leads to checkmate in ${plural(Math.abs(after.mate), "move")}.`);
     for (const f of featuresOf(played, new Chess(m.fenAfter), m.fenBefore, m.color, i).filter((x) => x.tag !== "check").slice(0, 2))
       simple.push(plain(f.text));
     if (bestPlay && missedCapture && a.cls === "good") {
