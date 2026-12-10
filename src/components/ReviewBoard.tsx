@@ -63,7 +63,9 @@ function SquareBadge({ square, cls, flipped }: { square: string; cls: MoveClass;
         width: "5.2cqw",
         height: "5.2cqw",
         fontSize: s.glyph.length > 1 ? "2.3cqw" : "3.2cqw",
-        transform: "translate(-72%, -28%)",
+        // Centered on the corner where this square meets its neighbours, so it just perches on
+        // the edge instead of sitting on top of the piece artwork underneath.
+        transform: "translate(-50%, -50%)",
         backgroundColor: s.color,
         boxShadow: "0 1px 4px rgba(0,0,0,0.6), 0 0 0 0.35cqw rgba(0,0,0,0.25)",
       }}
