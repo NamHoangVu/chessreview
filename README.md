@@ -66,6 +66,7 @@ computer, and nothing is saved on a server.
 - An evaluation bar next to the board shows who is ahead and updates as you step through the game (it flips with the board).
 - Best-move arrow, arrow-key navigation (← → Home End), mobile-friendly dark UI
 - The opening line above the graph shows the opening reached so far (like on Chess.com) and updates as you step through the game; after the game leaves known theory it keeps the last name.
+- A "Learn about it" link next to the opening opens that opening on Lichess (every opening in the dataset has a page there).
 - Opening names from the [Lichess chess-openings](https://github.com/lichess-org/chess-openings) dataset (CC0)
 
 ## Privacy

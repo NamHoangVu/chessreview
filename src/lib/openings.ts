@@ -32,6 +32,19 @@ export async function findBookNames(game: ParsedGame): Promise<(string | null)[]
   return fens.map((f) => map[epd(f)]?.[1] ?? null);
 }
 
+/**
+ * Link to the Lichess page for an opening. Our opening names come from the Lichess chess-openings dataset, and Lichess
+ * has a page for every entry in it (address = the name with spaces as underscores and without colons, commas and
+ * apostrophes), so every opening links to the same site.
+ */
+export function openingExplainerUrl(name: string): string {
+  const slug = name
+    .replace(/['’]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return `https://lichess.org/opening/${slug}`;
+}
+
 /** Load the openings dataset (shared, cached). */
 export function loadOpeningMap(): Promise<OpeningMap> {
   return load();

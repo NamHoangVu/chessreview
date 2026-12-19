@@ -13,7 +13,7 @@ import ClassBadge from "./ClassBadge";
 import { parsePgn } from "@/lib/pgn";
 import { analyseGame } from "@/lib/analysis";
 import { classifyGame, summarise } from "@/lib/classify";
-import { findBookNames, findOpening } from "@/lib/openings";
+import { findBookNames, findOpening, openingExplainerUrl } from "@/lib/openings";
 import { capturedPieces, explainMove, material } from "@/lib/explain";
 import { t } from "@/lib/i18n";
 import { PRESETS, resolveLevel, type Level, type Preset } from "@/lib/depth";
@@ -434,14 +434,27 @@ export default function App() {
             {evals && used && (
               <div className="flex items-baseline justify-between gap-3 text-xs text-zinc-500">
                 {/* The opening reached so far, like on Chess.com; it keeps the last known name once the game leaves theory. */}
-                <p className="min-w-0 truncate text-zinc-300" title={openingNow ?? undefined}>
-                  {openingNow ? (
-                    <>
-                      <span className="text-zinc-500">Opening: </span>
-                      {openingNow}
-                    </>
-                  ) : (
-                    <span className="text-zinc-500">Opening: not yet</span>
+                <p className="flex min-w-0 items-baseline gap-2">
+                  <span className="min-w-0 truncate text-zinc-300" title={openingNow ?? undefined}>
+                    {openingNow ? (
+                      <>
+                        <span className="text-zinc-500">Opening: </span>
+                        {openingNow}
+                      </>
+                    ) : (
+                      <span className="text-zinc-500">Opening: not yet</span>
+                    )}
+                  </span>
+                  {openingNow && (
+                    <a
+                      href={openingExplainerUrl(openingNow)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 text-emerald-400 underline hover:text-emerald-300"
+                      title="Opens this opening on Lichess (moves, how often it is played and results) in a new tab"
+                    >
+                      Learn about it ↗
+                    </a>
                   )}
                 </p>
                 <p className="shrink-0">
