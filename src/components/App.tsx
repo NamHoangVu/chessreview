@@ -151,6 +151,11 @@ export default function App() {
     setArrowOverride(null);
   }
 
+  const openingNow = useMemo(() => {
+    if (!book) return null;
+    for (let p = Math.min(ply, book.length - 1); p >= 0; p--) if (book[p]) return book[p];
+    return null;
+  }, [book, ply]);
   const analysis = useMemo(() => (game && evals ? classifyGame(game, evals, book) : null), [game, evals, book]);
   const summary = useMemo(() => (game && analysis ? summarise(game, analysis) : null), [game, analysis]);
 
@@ -427,9 +432,22 @@ export default function App() {
               </p>
             )}
             {evals && used && (
-              <p className="text-xs text-zinc-500">
-                {t.analysedAt} {used.depth} ({PRESETS[used.preset].label})
-              </p>
+              <div className="flex items-baseline justify-between gap-3 text-xs text-zinc-500">
+                {/* The opening reached so far, like on Chess.com; it keeps the last known name once the game leaves theory. */}
+                <p className="min-w-0 truncate text-zinc-300" title={openingNow ?? undefined}>
+                  {openingNow ? (
+                    <>
+                      <span className="text-zinc-500">Opening: </span>
+                      {openingNow}
+                    </>
+                  ) : (
+                    <span className="text-zinc-500">Opening: not yet</span>
+                  )}
+                </p>
+                <p className="shrink-0">
+                  {t.analysedAt} {used.depth} ({PRESETS[used.preset].label})
+                </p>
+              </div>
             )}
             {evals && <EvalGraph evals={evals} ply={ply} onSelect={setPly} />}
             {/* Side by side on wide screens so the summary is visible without scrolling. */}
